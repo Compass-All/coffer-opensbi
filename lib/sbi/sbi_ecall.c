@@ -12,6 +12,12 @@
 #include <sbi/sbi_ecall_interface.h>
 #include <sbi/sbi_error.h>
 #include <sbi/sbi_trap.h>
+#include <sbi/ebi/sm.h>
+
+#include <ebi_ecall.h>
+#include <sbi/riscv_asm.h>
+#include <sbi/riscv_encoding.h>
+
 
 u16 sbi_ecall_version_major(void)
 {
@@ -97,15 +103,30 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 	int ret = 0;
 	struct sbi_ecall_extension *ext;
 	unsigned long extension_id = regs->a7;
-	unsigned long func_id = regs->a6;
-	struct sbi_trap_info trap = {0};
-	unsigned long out_val = 0;
-	bool is_0_1_spec = 0;
+	unsigned long func_id	   = regs->a6;
+	struct sbi_trap_info trap  = { 0 };
+	unsigned long out_val	   = 0;
+	bool is_0_1_spec	   = 0;
+
+	// if (extension_id == SBI_EXT_EBI) {
+	// 	sbi_debug("Calling EBI with function ID=%lu\n", func_id);
+	// }
+
+	ulong prev_mode = (regs->mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
+	if (prev_mode == PRV_U && extension_id != SBI_EXT_EBI) {
+		// The U-mode ecall is a system call if a7 is not SBI_EXT_EBI
+		trap.epc   = regs->mepc;
+		trap.cause = csr_read(CSR_MCAUSE);
+		trap.tval  = csr_read(CSR_MTVAL);
+		// H-mode is not considered
+		trap.tval2 = 0;
+		trap.tinst = 0;
+		return sbi_trap_redirect(regs, &trap);
+	}
 
 	ext = sbi_ecall_find_extension(extension_id);
 	if (ext && ext->handle) {
-		ret = ext->handle(extension_id, func_id,
-				  regs, &out_val, &trap);
+		ret = ext->handle(extension_id, func_id, regs, &out_val, &trap);
 		if (extension_id >= SBI_EXT_0_1_SET_TIMER &&
 		    extension_id <= SBI_EXT_0_1_SHUTDOWN)
 			is_0_1_spec = 1;
@@ -113,14 +134,17 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 		ret = SBI_ENOTSUPP;
 	}
 
+	// if (extension_id == SBI_EXT_EBI) {
+	// 	sbi_debug("EBI ret = %d\n", ret);
+	// }
+
 	if (ret == SBI_ETRAP) {
 		trap.epc = regs->mepc;
 		sbi_trap_redirect(regs, &trap);
 	} else {
 		if (ret < SBI_LAST_ERR) {
-			sbi_printf("%s: Invalid error %d for ext=0x%lx "
-				   "func=0x%lx\n", __func__, ret,
-				   extension_id, func_id);
+			sbi_error("Invalid error %d for ext=0x%lx func=0x%lx\n",
+				  ret, extension_id, func_id);
 			ret = SBI_ERR_FAILED;
 		}
 
@@ -132,14 +156,29 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 		 * accordingly for now. Once fatal errors are defined, that
 		 * case should be handled differently.
 		 */
+
 		regs->mepc += 4;
-		regs->a0 = ret;
-		if (!is_0_1_spec)
-			regs->a1 = out_val;
+		if (extension_id != SBI_EXT_EBI) {
+			regs->a0 = ret;
+			if (!is_0_1_spec)
+				regs->a1 = out_val;
+		}
 	}
+
+	// if (extension_id == SBI_EXT_EBI) {
+	// 	sbi_debug("Ret\n");
+	// 	sbi_debug("regs->a1 = %lx\n", regs->a1);
+	// 	sbi_debug("regs->a2 = %lx\n", regs->a2);
+	// 	sbi_debug("regs->a3 = %lx\n", regs->a3);
+	// 	sbi_debug("regs->a4 = %lx\n", regs->a4);
+	// 	sbi_debug("regs->a5 = %lx\n", regs->a5);
+	// 	sbi_debug("regs->a6 = %lx\n", regs->a6);
+	// 	sbi_debug("mepc=%lx, mstatus=%lx\n", regs->mepc, regs->mstatus);
+	// }
 
 	return 0;
 }
+
 
 int sbi_ecall_init(void)
 {
@@ -168,6 +207,10 @@ int sbi_ecall_init(void)
 	if (ret)
 		return ret;
 	ret = sbi_ecall_register_extension(&ecall_vendor);
+	if (ret)
+		return ret;
+	ret = sbi_ecall_register_extension(&ecall_ebi);
+	init_sm();
 	if (ret)
 		return ret;
 
