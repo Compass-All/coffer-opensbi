@@ -58,7 +58,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
 	case SBI_EXT_EBI_ENTER:
 		sbi_debug("enter\n");
-		enter_enclave(regs, mepc);
+		enter_enclave(regs);
 		sbi_debug("back from enter_enclave\n");
 		sbi_debug("id = %lx, into->pa: 0x%lx\n", regs->a1, regs->a2);
 		break;
@@ -70,7 +70,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
 	case SBI_EXT_EBI_SUSPEND:
 		sbi_debug("suspend enclave %x\n", eid);
-		suspend_enclave(eid, regs, mepc);
+		suspend_enclave(eid, regs);
 		resume_enclave(0, regs);
 		break;
 
@@ -80,7 +80,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 			sbi_error("should call resume from Linux\n");
 			break;
 		}
-		suspend_enclave(0, regs, mepc);
+		suspend_enclave(0, regs);
 		if (resume_enclave(regs->a0, regs) == EBI_ERROR) {
 			resume_enclave(0, regs);
 		}
@@ -130,7 +130,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		}
 		ectx->pt_root_addr     = regs->a0;
 		ectx->inverse_map_addr = regs->a1;
-		ectx->offset_addr      = regs->a2;
+		ectx->lmap_offset_addr      = regs->a2;
 		break;
 	}
 

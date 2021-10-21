@@ -1,4 +1,5 @@
 #include <sbi/ebi/pmp.h>
+// TODO(PMP should configure for all harts)
 
 void pmp_switch(enclave_ctx_t *context)
 {

@@ -37,6 +37,8 @@ typedef struct {
 
 extern section_t memory_pool[MEMORY_POOL_SECTION_NUM];
 
+void free_regions(region_t* rgns, size_t n);
+
 void dump_section_ownership();
 void flush_tlb(void);
 void init_memory_pool(void);
