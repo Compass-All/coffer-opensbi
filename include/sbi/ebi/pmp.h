@@ -16,6 +16,6 @@ void pmp_switch(enclave_ctx_t *context);
 void pmp_update(enclave_ctx_t *context);
 void pmp_allow_access(peri_addr_t *peri);
 void pmp_allow_region(uintptr_t pa, uintptr_t size);
-// void pmp_withdraw(section_t *sec);
+// void pmp_withdraw(partition_t *sec);
 
 #endif // EBI_PMP

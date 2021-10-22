@@ -59,33 +59,33 @@ static void init_enclave_context(enclave_ctx_t* ectx)
     ectx->ctx_csr.mepc = ectx->start_pa;
 }
 
-static void save_enclave_context(csr_ctx_t* ectx, struct sbi_trap_regs* regs)
+static void save_csr_context(csr_ctx_t* ctx, struct sbi_trap_regs* regs)
 {
-    ectx->satp = csr_read(CSR_SATP);
-    ectx->mepc = csr_read(CSR_MEPC) + 4;
-    ectx->mstatus = regs->mstatus;
-    ectx->mideleg = csr_read(CSR_MIDELEG);
-    ectx->sie = csr_read(CSR_SIE);
-    ectx->stvec = csr_read(CSR_STVEC);
-    ectx->sstatus = csr_read(CSR_SSTATUS);
-    ectx->sscratch = csr_read(CSR_SSCRATCH);
-    ectx->sepc = csr_read(CSR_SEPC);
+    ctx->satp = csr_read(CSR_SATP);
+    ctx->mepc = csr_read(CSR_MEPC) + 4;
+    ctx->mstatus = regs->mstatus;
+    ctx->mideleg = csr_read(CSR_MIDELEG);
+    ctx->sie = csr_read(CSR_SIE);
+    ctx->stvec = csr_read(CSR_STVEC);
+    ctx->sstatus = csr_read(CSR_SSTATUS);
+    ctx->sscratch = csr_read(CSR_SSCRATCH);
+    ctx->sepc = csr_read(CSR_SEPC);
 }
 
-static void restore_enclave_context(csr_ctx_t* ectx, struct sbi_trap_regs* regs)
+static void restore_csr_context(csr_ctx_t* ctx, struct sbi_trap_regs* regs)
 {
-    csr_write(CSR_SATP, ectx->satp);
+    csr_write(CSR_SATP, ctx->satp);
     flush_tlb();
 
-    csr_write(CSR_MIDELEG, ectx->mideleg);
-    csr_write(CSR_SIE, ectx->sie);
-    csr_write(CSR_STVEC, ectx->stvec);
-    csr_write(CSR_SSTATUS, ectx->sstatus);
-    csr_write(CSR_SSCRATCH, ectx->sscratch);
-    csr_write(CSR_SEPC, ectx->sepc);
+    csr_write(CSR_MIDELEG, ctx->mideleg);
+    csr_write(CSR_SIE, ctx->sie);
+    csr_write(CSR_STVEC, ctx->stvec);
+    csr_write(CSR_SSTATUS, ctx->sstatus);
+    csr_write(CSR_SSCRATCH, ctx->sscratch);
+    csr_write(CSR_SEPC, ctx->sepc);
 
-    regs->mepc = ectx->mepc - 4;
-    regs->mstatus = ectx->mstatus;
+    regs->mepc = ctx->mepc - 4;
+    regs->mstatus = ctx->mstatus;
 }
 
 static void save_umode_context(enclave_ctx_t* ectx, struct sbi_trap_regs* regs)
@@ -118,7 +118,7 @@ static void restore_umode_context(enclave_ctx_t* ectx, struct sbi_trap_regs* reg
 
 static size_t init_enclave()
 {
-    size_t enclave_id, i;
+    size_t enclave_id = -1, i;
     enclave_ctx_t* ectx = NULL;
     spin_lock(&enclave_lock);
     for (i = 1; i <= NUM_ENCLAVE; ++i) {
@@ -139,7 +139,7 @@ static size_t init_enclave()
     sbi_debug("Created enclave with ID=%lx\n", ectx->id);
 
     // Allocate initial memory
-    ectx->start_pa = alloc_section_for_enclave(ectx, EDRV_VA_START);
+    ectx->start_pa = 0; // alloc_section_for_enclave(ectx, EDRV_VA_START);
     if (!ectx->start_pa) {
         sbi_error("Failed to allocate section for enclave #0x%lx\n",
             ectx->id);
@@ -192,11 +192,11 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     enclave_ctx_t* ectx = NULL;
     uintptr_t enclave_id = 0;
 
-    uintptr_t pa_start;
+    // uintptr_t pa_start;
 
     uintptr_t base_start_addr, base_end_addr;
     uintptr_t enclave_base_addr;
-    size_t base_size, drv_size;
+    size_t base_size; //, drv_size;
 
     // Check payload size
     sbi_debug("User payload @0x%lx\n", payload_addr);
@@ -251,8 +251,8 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
     // TODO(Configure PMP, save context)
     pmp_switch(ectx);
     save_umode_context(HOSTOS_CTX, regs);
-    save_enclave_context(HOSTOS_CTX, regs);
-    restore_enclave_context(ectx, regs);
+    save_csr_context(&HOSTOS_CTX->ctx_csr, regs);
+    restore_csr_context(&ectx->ctx_csr, regs);
     flush_tlb();
 
     // sbi_debug(">>> host ctx:\n");
@@ -296,7 +296,6 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     uintptr_t id = regs->a0;
     uintptr_t ret_val = regs->a1;
     uint32_t hart_id = current_hartid();
-    int i;
     spin_lock(&enclave_lock);
     //TODO(deep copy )
     // enclave_ctx_t* ectx = &enclaves[id];
@@ -326,7 +325,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     // TODO(Linux still needs PMP to prevent access)
     pmp_switch(NULL);
     restore_umode_context(HOSTOS_CTX, regs);
-    restore_enclave_context(HOSTOS_CTX, regs);
+    restore_csr_context(&HOSTOS_CTX->ctx_csr, regs);
 
 // #ifdef EBI_DEBUG
 //     mtvec = csr_read(CSR_MTVEC);
@@ -362,7 +361,7 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 
 	enclave_on_core[hartid] = 0;
 	save_umode_context(from, regs);
-	save_enclave_context(from, regs);
+	save_csr_context(&from->ctx_csr, regs);
 
     // TODO(PMP related)
 	// pmp_switch(from);
@@ -389,7 +388,7 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 	// spin_unlock(&core_lock);
 
 	pmp_switch(into);
-	restore_enclave_context(into, regs);
+	restore_csr_context(&into->ctx_csr, regs);
 	restore_umode_context(into, regs);
 
 	into->status = ENC_RUN;

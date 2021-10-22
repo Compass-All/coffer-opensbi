@@ -4,7 +4,7 @@
 #include <util/util.h>
 #include <util/drv.h>
 #include "ebi_common.h"
-#include "memutil.h"
+#include "region.h"
 #include <sbi/sbi_trap.h>
 
 #define PERI_NUM_MAX 128

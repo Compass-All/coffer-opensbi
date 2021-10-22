@@ -24,7 +24,6 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 {
 	int ret			= 0;
 	ulong core		= csr_read(CSR_MHARTID);
-	ulong mepc		= csr_read(CSR_MEPC);
 	int eid			= hartid_to_eid(core);
 	enclave_ctx_t *ectx = &enclaves[eid];
 	uintptr_t va, pa;
@@ -87,7 +86,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		break;
 
 	case SBI_EXT_EBI_PERI_INFORM:
-		inform_peripheral(regs);
+		// inform_peripheral(regs);
 		break;
 
 	// case SBI_EXT_EBI_FETCH:
@@ -106,10 +105,10 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
 		va = regs->a0;
 		// pa should be passed to enclave by regs
-		pa = alloc_section_for_enclave(ectx, va);
+		pa = alloc_parition_for_enclave(ectx, va);
 		if (pa) {
 			regs->a1 = pa;
-			regs->a2 = SECTION_SIZE;
+			regs->a2 = PARTITION_SIZE;
 		} else {
 			sbi_error("allocation failed\n");
             //TODO (wtf?), retuern failed
@@ -137,8 +136,12 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 	return ret;
 }
 
+typedef int (* handler_t)(unsigned long extid, unsigned long funcid,
+		       const struct sbi_trap_regs *regs,
+		       unsigned long *out_val,
+		       struct sbi_trap_info *out_trap);
 struct sbi_ecall_extension ecall_ebi = {
 	.extid_start = SBI_EXT_EBI,
 	.extid_end   = SBI_EXT_EBI,
-	.handle	     = sbi_ecall_ebi_handler,
+	.handle	     = (handler_t)sbi_ecall_ebi_handler,
 };

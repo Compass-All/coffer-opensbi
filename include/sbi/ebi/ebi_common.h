@@ -1,6 +1,7 @@
 #pragma once
 
 #include <util/util.h>
+#include <sbi/sbi_console.h>
 
 #define EBI_DEBUG
 #define EBI_EVAL
