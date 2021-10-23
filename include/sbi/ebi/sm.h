@@ -12,7 +12,6 @@
 #define NUM_ENCLAVE 180
 #define NUM_CORES 10
 
-
 #ifndef __ASSEMBLER__
 
 typedef enum {
@@ -22,8 +21,7 @@ typedef enum {
 	ENC_RUN	  // Running
 } enclave_status_t;
 
-typedef struct 
-{
+typedef struct {
 	uintptr_t satp;
 	uintptr_t mepc;
 	uintptr_t mstatus;
@@ -47,8 +45,8 @@ typedef struct {
 	uintptr_t eapp_start;
 	size_t eapp_size;
 	uintptr_t eapp_param;
-	uintptr_t eapp_ctx[MAX_INDEX];
-	
+	uintptr_t eapp_ctx[CTX_INDEX_MAX];
+
 	// physcial address and mapping
 	uintptr_t start_pa;
 	uintptr_t pt_root_addr;
@@ -78,7 +76,6 @@ extern uintptr_t resume_enclave(uintptr_t id, struct sbi_trap_regs *regs);
 // extern drv_addr_t *drv_addr_list;
 // uintptr_t copy_drv_with_list(uintptr_t *dst_addr, uintptr_t drv_mask);
 // void inform_peripheral(struct sbi_trap_regs *regs);
-
 
 #endif // __ASSEMBLER__
 
