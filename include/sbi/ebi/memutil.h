@@ -27,7 +27,6 @@ extern partition_t memory_pool[MEMORY_POOL_PARTITION_NUM];
 void free_regions(region_t *rgns, size_t n);
 
 void dump_parition_ownership();
-void flush_tlb(void);
 void init_memory_pool(void);
 uintptr_t alloc_parition_for_enclave(enclave_ctx_t *ectx, uintptr_t va);
 void free_parition_for_enclave(int eid);
