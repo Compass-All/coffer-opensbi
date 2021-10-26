@@ -25,7 +25,7 @@ uintptr_t out_of_memory()
 {
     sbi_debug("OUT OF MEMORY!");
     // TODO (should get memory from linux)
-	return -1;
+	return 0;
 }
 
 // core function of memory managment
