@@ -105,7 +105,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
 		va = regs->a0;
 		// pa should be passed to enclave by regs
-		pa = alloc_parition_for_enclave(ectx, va);
+		pa = alloc_paritions_for_enclave(ectx, va, 1);
 		if (pa) {
 			regs->a1 = pa;
 			regs->a2 = PARTITION_SIZE;

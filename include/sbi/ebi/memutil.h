@@ -23,12 +23,15 @@ typedef struct section {
 } partition_t;
 
 extern partition_t memory_pool[MEMORY_POOL_PARTITION_NUM];
+inline bool is_free(int pn){
+	return memory_pool[pn].owner == -1;
+}
 
 void free_regions(region_t *rgns, size_t n);
 
 void dump_parition_ownership();
 void init_memory_pool(void);
-uintptr_t alloc_parition_for_enclave(enclave_ctx_t *ectx, uintptr_t va);
+uintptr_t alloc_paritions_for_enclave(enclave_ctx_t *ectx, uintptr_t va, int num);
 void free_parition_for_enclave(int eid);
 int parition_migration(uintptr_t src_pn, uintptr_t dst_pn);
 void copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size);

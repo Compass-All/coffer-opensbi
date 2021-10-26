@@ -141,7 +141,8 @@ static size_t init_enclave()
 	sbi_debug("Created enclave with ID=%lx\n", ectx->id);
 
 	// Allocate initial memory
-	ectx->start_pa = 0; // alloc_section_for_enclave(ectx, EDRV_VA_START);
+	ectx->start_pa = 0; 
+	alloc_paritions_for_enclave(ectx, 0xc00000000, 1);
 	if (!ectx->start_pa) {
 		sbi_error("Failed to allocate section for enclave #0x%lx\n",
 			  ectx->id);
