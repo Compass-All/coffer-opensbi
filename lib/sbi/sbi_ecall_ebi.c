@@ -131,13 +131,17 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		ectx->inverse_map_addr = regs->a1;
 		ectx->lmap_offset_addr      = regs->a2;
 		break;
+
+	default:
+		sbi_error("Unknown extension ID: %lu\n", funcid);
 	}
+
 
 	return ret;
 }
 
 typedef int (* handler_t)(unsigned long extid, unsigned long funcid,
-		       const struct sbi_trap_regs *regs,
+		    struct sbi_trap_regs *regs,
 		       unsigned long *out_val,
 		       struct sbi_trap_info *out_trap);
 struct sbi_ecall_extension ecall_ebi = {

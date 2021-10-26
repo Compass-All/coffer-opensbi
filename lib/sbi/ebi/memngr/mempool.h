@@ -12,4 +12,4 @@ region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end);
 region_t find_largest_nearby(uintptr_t pn_start, int step, int req_num);
 void update_partition_info(uintptr_t pn, int owner, uintptr_t va);
 void init_memory_pool(void);
-void free_regions(region_t* rgns, size_t n);
+// void free_regions(region_t* rgns, size_t n);

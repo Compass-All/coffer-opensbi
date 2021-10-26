@@ -774,9 +774,10 @@ fw_fdt_bin:
 
   .globl _base_start, _base_end
 _base_start:
-  .incbin "../build/emodules/emodule_base/emodule_base.bin"
+  .incbin "../build/emodules/rt_base/rt_base.bin"
 _base_end:
 
+/*
   .section ".drvconsole","a",@progbits
 .align 19
 
@@ -784,3 +785,4 @@ _base_end:
 _console_start:
   .incbin "../build/emodules/drv_console/drv_console.bin"
 _console_end:
+*/

@@ -108,9 +108,9 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 	unsigned long out_val	   = 0;
 	bool is_0_1_spec	   = 0;
 
-	// if (extension_id == SBI_EXT_EBI) {
-	// 	sbi_debug("Calling EBI with function ID=%lu\n", func_id);
-	// }
+	if (extension_id == SBI_EXT_EBI) {
+		sbi_debug("Calling EBI with function ID=%lu\n", func_id);
+	}
 
 	ulong prev_mode = (regs->mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
 	if (prev_mode == PRV_U && extension_id != SBI_EXT_EBI) {

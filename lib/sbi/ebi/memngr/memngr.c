@@ -11,6 +11,7 @@ static uintptr_t alloc_aux(region_t* enc_rgn, const region_t* avail_rgn, int own
     for (i = 0; i < enc_rgn->cnt; i++) {
         memory_pool[i + enc_rgn->pn].owner = owner;
     }
+	spin_unlock(&memory_pool_lock);
 	return 0;
 }
 
@@ -39,6 +40,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
 
     eid = ectx->id;
 
+	spin_lock(&memory_pool_lock);
     // 0. (optimization) check whether there is any section available
     if (eid == 0) { // From Host OS
         // TODO(mantian gap betwen enclave and host OS)
@@ -55,7 +57,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
     // 1. if the enclave is new-created, allocate paritions to free memory
     if (ectx->mem_regions[0].cnt == 0) {
         avail = find_largest_free(0, -1);
-        alloc_aux(&ectx->mem_regions[0], &avail, eid);
+        return alloc_aux(&ectx->mem_regions[0], &avail, eid);
     }
 
     // 2. if avaible adjacent, direct extend
@@ -63,20 +65,20 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
         avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1, num);
         if (avail.cnt >= num) {
             avail.cnt += ectx->mem_regions[i].cnt;
-            alloc_aux(&ectx->mem_regions[i], &avail, eid);
+            return alloc_aux(&ectx->mem_regions[i], &avail, eid);
         }
         avail = find_largest_nearby(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt, 1, num);
         if (avail.cnt >= num) {
             avail.pn = ectx->mem_regions[i].pn;
             avail.cnt += ectx->mem_regions[i].cnt;
-            alloc_aux(&ectx->mem_regions[i], &avail, eid);
+            return alloc_aux(&ectx->mem_regions[i], &avail, eid);
         }
     }
 
     // 3. if avaible PMP entry, direct alloc
     if (i < PMP_REGION_MAX) {
         avail = find_largest_free(0, -1);
-        alloc_aux(&ectx->mem_regions[i], &avail, eid);
+        return alloc_aux(&ectx->mem_regions[i], &avail, eid);
     }
 
     // 4. consider migrate to the largest free space
@@ -88,7 +90,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
     }
     // page_compaction();
     tried_flag = 1;
-
+	spin_unlock(&memory_pool_lock);
 	return ret;
 }
 

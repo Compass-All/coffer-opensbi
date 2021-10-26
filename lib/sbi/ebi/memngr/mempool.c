@@ -1,5 +1,9 @@
 #include "mempool.h"
 
+partition_t memory_pool[MEMORY_POOL_PARTITION_NUM];
+spinlock_t memory_pool_lock;
+
+
 static int pa_to_partition_up(uintptr_t pa)
 {
     uintptr_t diff;
@@ -123,14 +127,14 @@ void init_memory_pool()
     SPIN_LOCK_INIT(&memory_pool_lock);
 }
 
-// void free_regions(region_t* rgns, size_t n)
-// {
-//     spin_lock(&memory_pool_lock);
-//     int i, j;
-//     for (i = 0; i < n; ++i) {
-//         for (j = 0; j < rgns[i].cnt; ++j) {
-//             PN_TO_PARTITION(rgns[i].pn + j).owner = -1;
-//         }
-//     }
-//     spin_unlock(&memory_pool_lock);
-// }
+void free_regions(region_t* rgns, size_t n)
+{
+    spin_lock(&memory_pool_lock);
+    int i, j;
+    for (i = 0; i < n; ++i) {
+        for (j = 0; j < rgns[i].cnt; ++j) {
+            memory_pool[rgns[i].pn + j].owner = -1;
+        }
+    }
+    spin_unlock(&memory_pool_lock);
+}
