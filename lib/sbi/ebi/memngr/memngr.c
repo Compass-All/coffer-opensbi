@@ -12,7 +12,7 @@ static uintptr_t alloc_aux(region_t* enc_rgn, const region_t* avail_rgn, int own
         memory_pool[i + enc_rgn->pn].owner = owner;
     }
 	spin_unlock(&memory_pool_lock);
-	return 0;
+	return PN_TO_PA(enc_rgn->pn);
 }
 
 
@@ -56,7 +56,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
 
     // 1. if the enclave is new-created, allocate paritions to free memory
     if (ectx->mem_regions[0].cnt == 0) {
-        avail = find_largest_free(0, -1);
+        avail = find_largest_free(0, -1, num);
         return alloc_aux(&ectx->mem_regions[0], &avail, eid);
     }
 
@@ -77,7 +77,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num
 
     // 3. if avaible PMP entry, direct alloc
     if (i < PMP_REGION_MAX) {
-        avail = find_largest_free(0, -1);
+        avail = find_largest_free(0, -1, num);
         return alloc_aux(&ectx->mem_regions[i], &avail, eid);
     }
 

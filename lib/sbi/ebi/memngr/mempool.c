@@ -3,14 +3,13 @@
 partition_t memory_pool[MEMORY_POOL_PARTITION_NUM];
 spinlock_t memory_pool_lock;
 
-
 static int pa_to_partition_up(uintptr_t pa)
 {
     uintptr_t diff;
-    if(pa < MEMORY_POOL_START){
+    if (pa < MEMORY_POOL_START) {
         pa = MEMORY_POOL_START;
     }
-    diff  = pa - MEMORY_POOL_START;
+    diff = pa - MEMORY_POOL_START;
     if (diff % PARTITION_SIZE == 0) {
         return diff / PARTITION_SIZE;
     }
@@ -30,7 +29,7 @@ static int pa_to_partition_down(uintptr_t pa)
 
 // find the largest continuous free paritions, O(N)
 // maybe we can add some data structute to maintain relavant info
-region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end)
+region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end, int req_num)
 {
     int i;
     partition_t* ptn;
@@ -76,6 +75,11 @@ region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end)
         }
     }
 
+    if (ret.cnt > req_num) {
+        ret.pn += (ret.cnt - req_num) / 2;
+        ret.cnt = req_num;
+    }
+
     return ret;
 }
 
@@ -88,7 +92,7 @@ region_t find_largest_nearby(uintptr_t pn_start, int step, int req_num)
         if ((!is_free(i)) || ret.cnt == req_num) {
             return ret;
         }
-        ret.pn -= (step==-1);
+        ret.pn -= (step == -1);
         ret.cnt++;
     }
     return ret;
