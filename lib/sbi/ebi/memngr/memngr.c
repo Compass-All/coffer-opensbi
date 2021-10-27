@@ -112,36 +112,38 @@ void free_enclave_memory(enclave_ctx_t *ectx)
 	}
 }
 
-void copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size)
+int copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size)
 {
 	struct sbi_trap_info _;
 	while (size > 0) {
-		// /* 8 bytes per iter */
-		// if (size >= 8) {
-		//     *(uint64_t*)maddr = sbi_load_u64((uint64_t*)uaddr, &_);
-		//     // load_uint64_t((uint64_t *)uaddr, mepc);
-		//     maddr += 8;
-		//     uaddr += 8;
-		//     size -= 8;
-		// } else if (size >= 4) {
-		//     *(uint32_t*)maddr = sbi_load_u32((uint32_t*)uaddr, &_);
-		//     maddr += 4;
-		//     uaddr += 4;
-		//     size -= 4;
-		// } else if (size >= 2) {
-		//     *(uint16_t*)maddr = sbi_load_u16((uint16_t*)uaddr, &_);
-		//     maddr += 2;
-		//     uaddr += 2;
-		//     size -= 2;
-		// } else {
-		*(uint8_t *)maddr = sbi_load_u8((uint8_t *)uaddr, &_);
-		// sbi_printf("%c\n", *(char *)maddr);
+		if (size >= 8) {
+			*(uint64_t *)maddr =
+				sbi_load_u64((uint64_t *)uaddr, &_);
+			maddr += 8;
+			uaddr += 8;
+			size -= 8;
+		} else if (size >= 4) {
+			*(uint32_t *)maddr =
+				sbi_load_u32((uint32_t *)uaddr, &_);
+			maddr += 4;
+			uaddr += 4;
+			size -= 4;
+		} else if (size >= 2) {
+			*(uint16_t *)maddr =
+				sbi_load_u16((uint16_t *)uaddr, &_);
+			maddr += 2;
+			uaddr += 2;
+			size -= 2;
+		} else {
+			*(uint8_t *)maddr = sbi_load_u8((uint8_t *)uaddr, &_);
+			++maddr;
+			++uaddr;
+			--size;
+		}
 		if (_.cause) {
 			sbi_error("Copy failed at 0x%lx\n", maddr);
+			return 1;
 		}
-		++maddr;
-		++uaddr;
-		--size;
-		// }
 	}
+	return 0;
 }

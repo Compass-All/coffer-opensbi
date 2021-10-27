@@ -227,7 +227,9 @@ uintptr_t create_enclave(struct sbi_trap_regs *regs)
 	// NOTE: remember to update extx->eapp_start
 
 	// Copy payload,
-	copy_from_user(ectx->eapp_start, payload_addr, payload_size);
+	if (copy_from_user(ectx->eapp_start, payload_addr, payload_size)) {
+		return EBI_ERROR;
+	}
 	ectx->eapp_size = payload_size;
 
 	return regs->a0 = enclave_id;
