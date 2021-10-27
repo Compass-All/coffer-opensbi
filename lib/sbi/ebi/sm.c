@@ -118,7 +118,7 @@ static void restore_umode_context(enclave_ctx_t *ectx,
 //     sbi_debug("Freed enclave %d\n", eid);
 // }
 
-static size_t init_enclave()
+static size_t init_enclave(size_t mem_size)
 {
 	size_t enclave_id   = -1, i;
 	enclave_ctx_t *ectx = NULL;
@@ -141,8 +141,10 @@ static size_t init_enclave()
 	sbi_debug("Created enclave with ID=%lx\n", ectx->id);
 
 	// Allocate initial memory
-	// ectx->start_pa = 0; 
-	ectx->start_pa = alloc_paritions_for_enclave(ectx, 0xc00000000, 1);
+	// ectx->start_pa = 0;
+	ectx->start_pa = alloc_paritions_for_enclave(
+		ectx, 0xc00000000, PARTITION_UP(mem_size + EPAGE_SIZE));
+	ectx->ctx_csr.mepc = ectx->start_pa;
 	if (!ectx->start_pa) {
 		sbi_error("Failed to allocate section for enclave #0x%lx\n",
 			  ectx->id);
@@ -204,25 +206,22 @@ uintptr_t create_enclave(struct sbi_trap_regs *regs)
 	// Check payload size
 	sbi_debug("User payload @0x%lx\n", payload_addr);
 
-	// TODO(remove the limitation of eapp size)
-	if (PAGE_UP(payload_size) > EMEM_SIZE) {
-		sbi_error("Payload too large!\n");
-		return EBI_ERROR;
-	}
+	base_start_addr = (uintptr_t)&_base_start;
+	base_end_addr	= (uintptr_t)&_base_end;
+	base_size	= base_end_addr - base_start_addr;
 
-	if ((enclave_id = init_enclave()) == EBI_ERROR) {
+	if ((enclave_id = init_enclave(PARTITION_UP(base_size) +
+				       PARTITION_UP(payload_size))) ==
+	    EBI_ERROR) {
 		return EBI_ERROR;
 	}
 	ectx = &enclaves[enclave_id];
 
 	// Copy base moudles (M^3)
-	base_start_addr	  = (uintptr_t)&_base_start;
-	base_end_addr	  = (uintptr_t)&_base_end;
-	base_size	  = PAGE_UP(base_end_addr - base_start_addr);
 	enclave_base_addr = ectx->start_pa;
 	sbi_memcpy((void *)enclave_base_addr, (void *)base_start_addr,
 		   base_size);
-	ectx->eapp_start = ectx->start_pa + base_size;
+	ectx->eapp_start = ectx->start_pa + PARTITION_UP(base_size);
 	// Copy drivers
 	// TODO(how to integrate with drivers?)
 	// NOTE: remember to update extx->eapp_start
@@ -239,6 +238,9 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 	uintptr_t id	    = regs->a0;
 	enclave_ctx_t *ectx = &enclaves[id];
 	uint32_t hart_id    = current_hartid();
+	uintptr_t base_start_addr, base_end_addr;
+	size_t base_size;
+
 	if (ectx->status != ENC_LOAD || HOSTOS_CTX->status != ENC_RUN) {
 		sbi_error("Invalid runtime state! eid = %lx\n", id);
 		sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
@@ -276,14 +278,20 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 	enclave_on_core[hart_id] = id;
 	// spin_unlock(&core_lock);
 
+	base_start_addr = (uintptr_t)&_base_start;
+	base_end_addr	= (uintptr_t)&_base_end;
+	base_size	= base_end_addr - base_start_addr;
+
 	// Initialize parameters for:
 	// init_mem(_, id, mem_start, usr_size, drv_list, argc, argv)
-	regs->a5 = regs->a1;	     // a5: argc
-	regs->a6 = regs->a2;	     // a6: argv
+	regs->a5 = regs->a1; // a5: argc
+	regs->a6 = regs->a2; // a6: argv
+	regs->a0 = ectx->start_pa;
 	regs->a1 = id;		     // a1: id
 	regs->a2 = ectx->eapp_start; // a2: mem_start
 	regs->a3 = ectx->eapp_size;  // a3: usr_size
-	regs->a4 = 0;		     // a4: drv_list, TODO(currently is NULL)
+	regs->a4 = ectx->start_pa +
+		   PAGE_UP(base_size); // a4: drv_list, TODO(currently is NULL)
 	// argc and argv may be unused
 
 	// Switch runtime status
