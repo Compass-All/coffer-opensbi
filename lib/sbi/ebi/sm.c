@@ -143,7 +143,10 @@ static size_t init_enclave(size_t mem_size)
 	// Allocate initial memory
 	// ectx->start_pa = 0;
 	ectx->start_pa = alloc_paritions_for_enclave(
-		ectx, 0xc00000000, PARTITION_UP(mem_size + EPAGE_SIZE));
+		ectx, 0xc00000000,
+		PARTITION_UP(mem_size + EPAGE_SIZE) >> PARTITION_SHIFT);
+	sbi_debug("Start PA = 0x%lx\n", ectx->start_pa);
+
 	ectx->ctx_csr.mepc = ectx->start_pa;
 	if (!ectx->start_pa) {
 		sbi_error("Failed to allocate section for enclave #0x%lx\n",
@@ -330,6 +333,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 	// Free encalve memory, clean registers
 	// enclave_mem_free(regions_to_free); // change implementation
 	free_regions(regions_to_free, PMP_REGION_MAX);
+	free_enclave_memory(&enclaves[id]);
 
 	sbi_debug("Restoring context\n");
 	// spin_lock(&core_lock);

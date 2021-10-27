@@ -37,6 +37,7 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t *ectx, uintptr_t va,
 void free_parition_for_enclave(int eid);
 int parition_migration(uintptr_t src_pn, uintptr_t dst_pn);
 int copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size);
+void free_enclave_memory(enclave_ctx_t *ectx);
 
 #ifdef EBI_DEBUG
 void debug_memdump(uintptr_t addr, size_t size);

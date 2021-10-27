@@ -59,6 +59,8 @@ uintptr_t alloc_paritions_for_enclave(enclave_ctx_t *ectx, uintptr_t va,
 	// 1. if the enclave is new-created, allocate paritions to free memory
 	if (ectx->mem_regions[0].cnt == 0) {
 		avail = find_largest_free(0, -1, num);
+		sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn,
+			  avail.cnt);
 		return alloc_aux(&ectx->mem_regions[0], &avail, eid);
 	}
 
