@@ -44,15 +44,15 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		sbi_debug("_enclave_start @ %p, _enclave_end @ %p\n",
 			  &_enclave_start, &_enclave_end);
 		ret = create_enclave(regs);
-		sbi_debug("after create_enclave\n");
-		sbi_debug("regs->a1 = %lx\n", regs->a1);
-		sbi_debug("regs->a2 = %lx\n", regs->a2);
-		sbi_debug("regs->a3 = %lx\n", regs->a3);
-		sbi_debug("regs->a4 = %lx\n", regs->a4);
-		sbi_debug("regs->a5 = %lx\n", regs->a5);
-		sbi_debug("regs->a6 = %lx\n", regs->a6);
-		sbi_debug("mepc=%lx, mstatus=%lx\n", csr_read(CSR_MEPC),
-			  csr_read(CSR_MSTATUS));
+		// sbi_debug("after create_enclave\n");
+		// sbi_debug("regs->a1 = %lx\n", regs->a1);
+		// sbi_debug("regs->a2 = %lx\n", regs->a2);
+		// sbi_debug("regs->a3 = %lx\n", regs->a3);
+		// sbi_debug("regs->a4 = %lx\n", regs->a4);
+		// sbi_debug("regs->a5 = %lx\n", regs->a5);
+		// sbi_debug("regs->a6 = %lx\n", regs->a6);
+		// sbi_debug("mepc=%lx, mstatus=%lx\n", csr_read(CSR_MEPC),
+		// 	  csr_read(CSR_MSTATUS));
 		break;
 
 	case SBI_EXT_EBI_ENTER:
@@ -133,8 +133,13 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		ectx->lmap_offset_addr = regs->a2;
 		break;
 
+	case SBI_EXT_EBI_PUTS:
+		sbi_printf("%s", (char *)regs->a0);
+		break;
+
 	default:
 		sbi_error("Unknown extension ID: %lu\n", funcid);
+		ret = SBI_ERR_NOT_SUPPORTED;
 	}
 
 	return ret;

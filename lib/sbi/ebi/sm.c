@@ -247,7 +247,8 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 	uintptr_t base_start_addr, base_end_addr;
 	size_t base_size;
 
-	if (ectx->status != ENC_LOAD || HOSTOS_CTX->status != ENC_RUN) {
+	sbi_debug("regs @0x%p\n", regs);
+	if (ectx->status != ENC_LOAD) {
 		sbi_error("Invalid runtime state! eid = %lx\n", id);
 		sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
 			  ectx->status, HOSTOS_CTX->status);
@@ -319,7 +320,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 	region_t regions_to_free[PMP_REGION_MAX];
 	sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions,
 		   sizeof(regions_to_free));
-	if (enclaves[id].status != ENC_RUN || HOSTOS_CTX->status != ENC_IDLE) {
+	if (enclaves[id].status != ENC_RUN) {
 		sbi_error("Invalid runtime state! eid = %lx\n", id);
 		spin_unlock(&enclave_lock);
 		return EBI_ERROR;

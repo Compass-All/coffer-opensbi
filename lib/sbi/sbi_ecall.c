@@ -18,7 +18,6 @@
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
 
-
 u16 sbi_ecall_version_major(void)
 {
 	return SBI_ECALL_VERSION_MAJOR;
@@ -47,7 +46,8 @@ struct sbi_ecall_extension *sbi_ecall_find_extension(unsigned long extid)
 {
 	struct sbi_ecall_extension *t, *ret = NULL;
 
-	sbi_list_for_each_entry(t, &ecall_exts_list, head) {
+	sbi_list_for_each_entry(t, &ecall_exts_list, head)
+	{
 		if (t->extid_start <= extid && extid <= t->extid_end) {
 			ret = t;
 			break;
@@ -64,9 +64,10 @@ int sbi_ecall_register_extension(struct sbi_ecall_extension *ext)
 	if (!ext || (ext->extid_end < ext->extid_start) || !ext->handle)
 		return SBI_EINVAL;
 
-	sbi_list_for_each_entry(t, &ecall_exts_list, head) {
+	sbi_list_for_each_entry(t, &ecall_exts_list, head)
+	{
 		unsigned long start = t->extid_start;
-		unsigned long end = t->extid_end;
+		unsigned long end   = t->extid_end;
 		if (end < ext->extid_start || ext->extid_end < start)
 			/* no overlap */;
 		else
@@ -87,7 +88,8 @@ void sbi_ecall_unregister_extension(struct sbi_ecall_extension *ext)
 	if (!ext)
 		return;
 
-	sbi_list_for_each_entry(t, &ecall_exts_list, head) {
+	sbi_list_for_each_entry(t, &ecall_exts_list, head)
+	{
 		if (t == ext) {
 			found = TRUE;
 			break;
@@ -108,9 +110,9 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 	unsigned long out_val	   = 0;
 	bool is_0_1_spec	   = 0;
 
-	if (extension_id == SBI_EXT_EBI) {
-		sbi_debug("Calling EBI with function ID=%lu\n", func_id);
-	}
+	// if (extension_id == SBI_EXT_EBI) {
+	// 	sbi_debug("Calling EBI with function ID=%lu\n", func_id);
+	// }
 
 	ulong prev_mode = (regs->mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
 	if (prev_mode == PRV_U && extension_id != SBI_EXT_EBI) {
@@ -178,7 +180,6 @@ int sbi_ecall_handler(struct sbi_trap_regs *regs)
 
 	return 0;
 }
-
 
 int sbi_ecall_init(void)
 {
