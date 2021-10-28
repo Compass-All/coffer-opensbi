@@ -54,7 +54,7 @@ static void init_enclave_context(enclave_ctx_t *ectx)
 				~(MSTATUS_MPP | MSTATUS_SIE | MSTATUS_SPIE);
 	new_mstatus |= MSTATUS_MPP & (MSTATUS_MPP >> 1);
 	new_mstatus |= MSTATUS_SIE;
-	sbi_memset(ectx, 0, sizeof(ectx));
+	sbi_memset(ectx, 0, sizeof(enclave_ctx_t));
 	ectx->ctx_csr.mstatus = new_mstatus;
 	ectx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
 	ectx->ctx_csr.mepc    = ectx->start_pa;
@@ -139,6 +139,7 @@ static size_t init_enclave(size_t mem_size)
 	ectx->id     = enclave_id;
 	ectx->status = ENC_LOAD;
 	sbi_debug("Created enclave with ID=%lx\n", ectx->id);
+	sbi_debug("ectx->mem_regions[0].cnt = %d\n", ectx->mem_regions[0].cnt);
 
 	// Allocate initial memory
 	// ectx->start_pa = 0;

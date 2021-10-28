@@ -22,9 +22,9 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 				 unsigned long *out_val,
 				 struct sbi_trap_info *out_trap)
 {
-	int ret			= 0;
-	ulong core		= csr_read(CSR_MHARTID);
-	int eid			= hartid_to_eid(core);
+	int ret		    = 0;
+	ulong core	    = csr_read(CSR_MHARTID);
+	int eid		    = hartid_to_eid(core);
 	enclave_ctx_t *ectx = &enclaves[eid];
 	uintptr_t va, pa;
 
@@ -59,7 +59,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		sbi_debug("enter\n");
 		enter_enclave(regs);
 		sbi_debug("back from enter_enclave\n");
-		sbi_debug("id = %lx, into->pa: 0x%lx\n", regs->a1, regs->a2);
+		sbi_debug("id = %lx, into->pa: 0x%lx\n", regs->a1, regs->a0);
 		break;
 
 	case SBI_EXT_EBI_EXIT:
@@ -89,17 +89,17 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		// inform_peripheral(regs);
 		break;
 
-	// case SBI_EXT_EBI_FETCH:
-	// 	sbi_debug("SBI_EXT_EBI_FETCH\n");
-	// 	uintptr_t drv_to_fetch = regs->a0;
-	// 	drv_fetch(drv_to_fetch);
-	// 	break;
+		// case SBI_EXT_EBI_FETCH:
+		// 	sbi_debug("SBI_EXT_EBI_FETCH\n");
+		// 	uintptr_t drv_to_fetch = regs->a0;
+		// 	drv_fetch(drv_to_fetch);
+		// 	break;
 
-	// case SBI_EXT_EBI_RELEASE:
-	// 	sbi_debug("SBI_EXT_EBI_RELEASE\n");
-	// 	uintptr_t drv_to_release = regs->a1;
-	// 	drv_release(drv_to_release);
-	// 	break;
+		// case SBI_EXT_EBI_RELEASE:
+		// 	sbi_debug("SBI_EXT_EBI_RELEASE\n");
+		// 	uintptr_t drv_to_release = regs->a1;
+		// 	drv_release(drv_to_release);
+		// 	break;
 
 	case SBI_EXT_EBI_MEM_ALLOC:
 		sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
@@ -111,8 +111,9 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 			regs->a2 = PARTITION_SIZE;
 		} else {
 			sbi_error("allocation failed\n");
-            //TODO (wtf?), retuern failed
-			while (1);
+			//TODO (wtf?), retuern failed
+			while (1)
+				;
 			exit_enclave(regs);
 		}
 		break;
@@ -129,21 +130,19 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		}
 		ectx->pt_root_addr     = regs->a0;
 		ectx->inverse_map_addr = regs->a1;
-		ectx->lmap_offset_addr      = regs->a2;
+		ectx->lmap_offset_addr = regs->a2;
 		break;
 
 	default:
 		sbi_error("Unknown extension ID: %lu\n", funcid);
 	}
 
-
 	return ret;
 }
 
-typedef int (* handler_t)(unsigned long extid, unsigned long funcid,
-		    struct sbi_trap_regs *regs,
-		       unsigned long *out_val,
-		       struct sbi_trap_info *out_trap);
+typedef int (*handler_t)(unsigned long extid, unsigned long funcid,
+			 struct sbi_trap_regs *regs, unsigned long *out_val,
+			 struct sbi_trap_info *out_trap);
 struct sbi_ecall_extension ecall_ebi = {
 	.extid_start = SBI_EXT_EBI,
 	.extid_end   = SBI_EXT_EBI,

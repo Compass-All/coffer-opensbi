@@ -107,7 +107,7 @@ void free_enclave_memory(enclave_ctx_t *ectx)
 
 	for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
 		sbi_memset((void *)PN_TO_PA(ectx->mem_regions[i].pn), 0,
-			   ectx->mem_regions[i].cnt << PARTITION_SHIFT);
+			   ectx->mem_regions[i].cnt * PARTITION_SIZE);
 		for (j = 0; j < ectx->mem_regions[i].cnt; j++) {
 			memory_pool[j + ectx->mem_regions[i].pn].owner = -1;
 		}
