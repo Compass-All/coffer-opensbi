@@ -1,151 +1,398 @@
 #include "mempool.h"
+#include <sbi/riscv_encoding.h>
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
+#include <sbi/riscv_asm.h>
 
-static uintptr_t alloc_aux(region_t *enc_rgn, const region_t *avail_rgn,
-			   int owner)
+static inline uintptr_t alloc_aux(region_t* enc_rgn, const region_t* avail_rgn, int owner)
 {
-	int i;
-	enc_rgn->cnt = avail_rgn->cnt;
-	enc_rgn->pn  = avail_rgn->pn;
-	for (i = 0; i < enc_rgn->cnt; i++) {
-		memory_pool[i + enc_rgn->pn].owner = owner;
+    int i;
+    enc_rgn->cnt = avail_rgn->cnt;
+    enc_rgn->pn = avail_rgn->pn;
+    for (i = 0; i < enc_rgn->cnt; i++) {
+        memory_pool[i + enc_rgn->pn].owner = owner;
+    }
+    spin_unlock(&memory_pool_lock);
+    return PN_TO_PA(enc_rgn->pn);
+}
+
+static region_t* find_smallest_region(enclave_ctx_t* ectx)
+{
+    region_t* ret = &ectx->mem_regions[0];
+    int i;
+    for (i = 1; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
+        if (ectx->mem_regions[i].cnt < ret->cnt) {
+            ret = &ectx->mem_regions[i];
+        }
+    }
+    return ret;
+}
+
+static void update_tree_pte(uintptr_t root, uintptr_t pa_diff)
+{
+    pte_t* entry = (pte_t*)root;
+    uintptr_t next_level;
+    int i;
+
+    // FIXME Hardcoded number
+    for (i = 0; i < 512; ++i, ++entry) {
+        // Leaf PTE
+        if (entry->pte_r || entry->pte_w || entry->pte_x) {
+            return;
+        }
+        // Empty PTE
+        if (!entry->pte_v) {
+            continue;
+        }
+
+        entry->ppn += pa_diff >> EPAGE_SHIFT;
+        next_level = (uintptr_t)entry->ppn << EPAGE_SHIFT;
+        update_tree_pte(next_level, pa_diff);
+    }
+}
+
+static pte_t* get_pte(pte_t* root, uintptr_t va)
+{
+    uintptr_t layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
+        (va & MASK_L0) >> 12 };
+    pte_t* tmp_entry;
+    int i;
+    for (i = 0; i < 3; ++i) {
+        tmp_entry = &root[layer_offset[i]];
+        if (!tmp_entry->pte_v) {
+            return NULL;
+        }
+        if ((tmp_entry->pte_r | tmp_entry->pte_w | tmp_entry->pte_x)) {
+            return tmp_entry;
+        }
+        root = (pte_t*)((uintptr_t)tmp_entry->ppn << EPAGE_SHIFT);
+    }
+    return NULL;
+}
+
+static inverse_map_t *look_up_inverse_map(inverse_map_t *inv_map, uintptr_t pa)
+{
+	// region search
+	// for (int i = 0; inv_map[i].pa && i < INVERSE_MAP_ENTRY_NUM; i++) {
+	// 	if (inv_map[i].pa <= pa
+	// 	&& pa < inv_map[i].pa + inv_map[i].count * EPAGE_SIZE)
+	// 		return &inv_map[i];
+	// }
+
+	// entry search (assume properly invoked)
+	for (int i = 0; inv_map[i].pa && i < INVERSE_MAP_ENTRY_NUM; i++) {
+		if (inv_map[i].pa == pa)
+			return &inv_map[i];
 	}
-	spin_unlock(&memory_pool_lock);
-	return PN_TO_PA(enc_rgn->pn);
+
+	return NULL;
+}
+
+
+static void update_leaf_pte(uintptr_t root, uintptr_t va, uintptr_t pa)
+{
+    pte_t* entry = get_pte((pte_t*)root, va);
+    if (entry) {
+        entry->ppn = pa >> EPAGE_SHIFT;
+    }
+}
+
+static uint32_t region_migration(region_t* src_region, region_t* dst_region, int current_id)
+{
+    uintptr_t src_pa = PN_TO_PA(src_region->pn);
+    uintptr_t dst_pa = PN_TO_PA(dst_region->pn);
+    uintptr_t pa_diff = dst_pa - src_pa;
+    uintptr_t migrated_sz = src_region->cnt << PARTITION_SHIFT;
+    int src_owner	  = memory_pool[src_region->pn].owner;
+    uintptr_t linear_start_va = memory_pool[src_region->pn].va;
+    // uint32_t hartid		  = current_hartid();
+    // uintptr_t eid		  = (uintptr_t)enclave_on_core[hartid];
+    enclave_ctx_t *ectx	  = &enclaves[src_owner];
+    bool in_pagetable = 0;
+    uintptr_t *pt_root_addr, *offset_addr;
+    inverse_map_t* inv_map_addr;
+    uintptr_t pt_root;
+    int i;
+    uintptr_t va, satp, offset;
+    inverse_map_t* inv_map_entry;
+ 
+    pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
+    int pt_pn = PARTITION_DOWN((uintptr_t)pt_root_addr) >> PARTITION_SHIFT;
+    inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
+    offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
+    pt_root = *pt_root_addr;
+
+    sbi_debug("perfroming migration from PN#%d to PN#%d, linear_start_va = 0x%lx\n", src_region->pn, dst_region->pn, linear_start_va);
+
+    // 1. judge whether the region contains pagetable
+    if (src_region->pn <= pt_pn && pt_pn <= src_region->pn + src_region->cnt) {
+        sbi_debug("the region to be migrated contains pagetable\n");
+        in_pagetable = true;
+    }
+
+    // 2. Copy, set VA&owner
+    sbi_memcpy((void*)dst_pa, (void*)src_pa, migrated_sz);
+    // memory_pool[dst_region.]->owner = src_owner;
+    // dst_sec->va = linear_start_va;
+    for (i = 0; i < src_region->cnt; i++) {
+        memory_pool[src_region->pn + i].owner = ectx->id;
+        memory_pool[src_region->pn + i].va = linear_start_va + PARTITION_SIZE * i;
+    }
+
+    // 3. For base module, calculate the new PA of pt_root,
+    //    inv_map, and va_pa_offset.
+    //    Update the enclave context, and their value accordingly
+    if (in_pagetable) {
+        ectx->pt_root_addr += pa_diff;
+        ectx->inverse_map_addr += pa_diff;
+        ectx->lmap_offset_addr += pa_diff;
+        ectx->start_pa += pa_diff;
+        // ectx->drv_list += pa_diff;
+
+        pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
+        inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
+        offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
+
+        // Update pt_root
+        *pt_root_addr += pa_diff; // value of pt_root update
+        pt_root = *pt_root_addr;
+        satp = pt_root >> EPAGE_SHIFT;
+        satp |= (uintptr_t)SATP_MODE_SV39 << 60;
+
+        if (current_id == src_owner) {
+            csr_write(CSR_SATP, satp);
+        } else {
+            sbi_debug("not owner.\n");
+            // enclave_context_t* owner_context = eid_to_context(src_owner);
+            ectx->ctx_csr.satp = satp;
+        }
+        
+        *offset_addr -= pa_diff;
+    }
+
+    // 4. Update page table
+    //	a. update tree PTE
+    //	b. update leaf PTE
+    //		For each PA in the section:
+    //		(1). updates its linear map pte
+    //		(2). check the inverse map, update the PTE if PA is
+    //		     in the table and update the inverse map
+    if (in_pagetable)
+        update_tree_pte(pt_root, pa_diff);
+
+    for (offset = 0; offset < migrated_sz; offset += EPAGE_SIZE) {
+        va = linear_start_va + offset;
+        update_leaf_pte(pt_root, va, dst_pa + offset);
+    }
+
+    for (offset = 0; offset < migrated_sz; offset += EPAGE_SIZE) {
+        inv_map_entry = look_up_inverse_map((inverse_map_t*)inv_map_addr, src_pa + offset);
+        if (inv_map_entry) {
+            for (i = 0; i < inv_map_entry->count; i++) {
+                va = inv_map_entry->va + i * EPAGE_SIZE;
+                update_leaf_pte(pt_root, va,
+                    inv_map_entry->pa + pa_diff + i * EPAGE_SIZE);
+            }
+            inv_map_entry->pa += pa_diff;
+        }
+    }
+
+    // 5. Free the source sectino
+    free_regions(src_region, 1);
+
+    // 6. Flush TLB and D-cache
+    flush_tlb();
+    // flush_dcache_range(dst_pa, dst_pa + SECTION_SIZE);
+    // invalidate_dcache_range(src_pa, src_pa + SECTION_SIZE);
+    // if (!in_pagetable) {
+    // 	flush_dcache_range(pt_root,
+    // 			   pt_root + PAGE_DIR_POOL * EPAGE_SIZE);
+    // }
+
+    return dst_region->pn + src_region->cnt;
+}
+
+// TODO(needs huge improvement)
+static void page_compaction()
+{
+    // int i;
+    // partition_t *sec, *tmp;
+    // int done = 1;
+    // region_t left_most = { 0, 0 };
+    // static int count = 0;
+
+    // #ifdef EBI_DEBUG
+    // 	dump_section_ownership();
+    // #endif
+
+    sbi_debug("[M mode section_compaction]\n");
+    sbi_error("PAGE COMPACTION NOT IMPLEMENTED YET");
+
+#ifdef EBI_EVAL
+    // dump_utilization_rate();
+#endif
+
+    // for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+    //     sec = &memory_pool[i];
+    //     done = 1;
+    //     if (sec->owner < 0) {
+    //         for (int j = 1; i + j < MEMORY_POOL_PARTITION_NUM; j++) {
+    //             tmp = &memory_pool[(sec->pn + j)];
+    //             if (tmp->owner > 0) {
+    //                 region_migration(tmp, sec);
+    //                 done = 0;
+    //                 break;
+    //             }
+    //         }
+
+    //         if (done) {
+    //             count++;
+    //             // dump_section_ownership();
+    //             return;
+    //         }
+    //     }
+    // }
+    // for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+    //     if (memory_pool[i].owner != -1) {
+    //         continue;
+    //     }
+    //     if (i == left_most.pn + left_most.cnt) {
+    //         left_most.cnt++;
+    //     } else {
+            
+    //     }
+    // }
 }
 
 //TODO (alloc for Linux)
 static uintptr_t alloc_section_for_host_os()
 {
-	return 0;
+    return 0;
 }
 
 uintptr_t out_of_memory()
 {
-	sbi_debug("OUT OF MEMORY!");
-	// TODO (should get memory from linux)
-	return 0;
+    sbi_debug("OUT OF MEMORY!");
+    // TODO (should get memory from linux?)
+    return 0;
 }
 
 // core function of memory managment
 // TODO(handle va, and memory migration)
-uintptr_t alloc_paritions_for_enclave(enclave_ctx_t *ectx, uintptr_t va,
-				      int num)
+uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num)
 {
-	int i;
-	uintptr_t eid;
-	uintptr_t ret = 0;
-	region_t avail;
-	int tried_flag = 0;
+    int i;
+    uintptr_t eid;
+    uintptr_t ret = 0;
+    region_t avail;
+    region_t* tmp;
+    int tried_flag = 0;
 
-	eid = ectx->id;
+    eid = ectx->id;
 
-	spin_lock(&memory_pool_lock);
-	// 0. (optimization) check whether there is any section available
-	if (eid == 0) { // From Host OS
-		// TODO(mantian gap betwen enclave and host OS)
-		return alloc_section_for_host_os();
-	}
+    spin_lock(&memory_pool_lock);
+    // 0. (optimization) check whether there is any section available
+    if (eid == 0) { // From Host OS
+        // TODO(mantian gap betwen enclave and host OS)
+        return alloc_section_for_host_os();
+    }
 
-	// // 1. Look for available sections adjacent to allocated
-	// //    sections owned by the enclave. If found, update PMP config
-	// //    and return the pa of the section
-	// for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
-	//     sec = &memory_pool[i];
-	// }
+    // 1. if the enclave is new-created, allocate paritions to free memory
+    if (ectx->mem_regions[0].cnt == 0) {
+        avail = find_largest_free(0, -1, num);
+        sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn,
+            avail.cnt);
+        return alloc_aux(&ectx->mem_regions[0], &avail, eid);
+    }
 
-	// 1. if the enclave is new-created, allocate paritions to free memory
-	if (ectx->mem_regions[0].cnt == 0) {
-		avail = find_largest_free(0, -1, num);
-		sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn,
-			  avail.cnt);
-		return alloc_aux(&ectx->mem_regions[0], &avail, eid);
-	}
+extend:
+    // 2. if avaible adjacent, direct extend
+    for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
+        avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1,
+            num);
+        if (avail.cnt >= num) {
+            avail.cnt += ectx->mem_regions[i].cnt;
+            return alloc_aux(&ectx->mem_regions[i], &avail, eid);
+        }
+        avail = find_largest_nearby(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt, 1, num);
+        if (avail.cnt >= num) {
+            avail.pn = ectx->mem_regions[i].pn;
+            avail.cnt += ectx->mem_regions[i].cnt;
+            return alloc_aux(&ectx->mem_regions[i], &avail, eid);
+        }
+    }
 
-	// 2. if avaible adjacent, direct extend
-	for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
-		avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1,
-					    num);
-		if (avail.cnt >= num) {
-			avail.cnt += ectx->mem_regions[i].cnt;
-			return alloc_aux(&ectx->mem_regions[i], &avail, eid);
-		}
-		avail = find_largest_nearby(ectx->mem_regions[i].pn +
-						    ectx->mem_regions[i].cnt,
-					    1, num);
-		if (avail.cnt >= num) {
-			avail.pn = ectx->mem_regions[i].pn;
-			avail.cnt += ectx->mem_regions[i].cnt;
-			return alloc_aux(&ectx->mem_regions[i], &avail, eid);
-		}
-	}
+    // 3. if avaible PMP entry, direct alloc
+    if (i < PMP_REGION_MAX) {
+        avail = find_largest_free(0, -1, num);
+        return alloc_aux(&ectx->mem_regions[i], &avail, eid);
+    }
 
-	// 3. if avaible PMP entry, direct alloc
-	if (i < PMP_REGION_MAX) {
-		avail = find_largest_free(0, -1, num);
-		return alloc_aux(&ectx->mem_regions[i], &avail, eid);
-	}
+    // 4. consider migrate to the largest free space
+    tmp = find_smallest_region(ectx);
+    avail = find_largest_free(0, -1, tmp->cnt + num);
+    if (avail.cnt >= tmp->cnt) {
+        spin_unlock(&memory_pool_lock);
+        return PN_TO_PA(region_migration(tmp, &avail, eid));
+    }
 
-	// 4. consider migrate to the largest free space
-	//TODO
+    // 5. compaction
+    sbi_debug("compact due to %ld\n", eid);
+    if (tried_flag) {
+        spin_unlock(&memory_pool_lock);
+        return out_of_memory();
+    }
+    page_compaction();
+    tried_flag = 1;
+    goto extend;
 
-	sbi_debug("compact due to %ld\n", eid);
-	if (tried_flag) {
-		return out_of_memory();
-	}
-	// page_compaction();
-	tried_flag = 1;
-	spin_unlock(&memory_pool_lock);
-	return ret;
+    spin_unlock(&memory_pool_lock);
+    return ret;
 }
 
-void free_enclave_memory(enclave_ctx_t *ectx)
+void free_enclave_memory(enclave_ctx_t* ectx)
 {
-	int i, j;
+    int i, j;
 
-	for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
-		sbi_memset((void *)PN_TO_PA(ectx->mem_regions[i].pn), 0,
-			   ectx->mem_regions[i].cnt * PARTITION_SIZE);
-		for (j = 0; j < ectx->mem_regions[i].cnt; j++) {
-			memory_pool[j + ectx->mem_regions[i].pn].owner = -1;
-		}
-	}
+    for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
+        sbi_memset((void*)PN_TO_PA(ectx->mem_regions[i].pn), 0,
+            ectx->mem_regions[i].cnt * PARTITION_SIZE);
+        for (j = 0; j < ectx->mem_regions[i].cnt; j++) {
+            memory_pool[j + ectx->mem_regions[i].pn].owner = -1;
+        }
+    }
 }
 
 int copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size)
 {
-	struct sbi_trap_info _;
-	while (size > 0) {
-		if (size >= 8) {
-			*(uint64_t *)maddr =
-				sbi_load_u64((uint64_t *)uaddr, &_);
-			maddr += 8;
-			uaddr += 8;
-			size -= 8;
-		} else if (size >= 4) {
-			*(uint32_t *)maddr =
-				sbi_load_u32((uint32_t *)uaddr, &_);
-			maddr += 4;
-			uaddr += 4;
-			size -= 4;
-		} else if (size >= 2) {
-			*(uint16_t *)maddr =
-				sbi_load_u16((uint16_t *)uaddr, &_);
-			maddr += 2;
-			uaddr += 2;
-			size -= 2;
-		} else {
-			*(uint8_t *)maddr = sbi_load_u8((uint8_t *)uaddr, &_);
-			++maddr;
-			++uaddr;
-			--size;
-		}
-		if (_.cause) {
-			sbi_error("Copy failed at 0x%lx\n", maddr);
-			return 1;
-		}
-	}
-	return 0;
+    struct sbi_trap_info _;
+    while (size > 0) {
+        if (size >= 8) {
+            *(uint64_t*)maddr = sbi_load_u64((uint64_t*)uaddr, &_);
+            maddr += 8;
+            uaddr += 8;
+            size -= 8;
+        } else if (size >= 4) {
+            *(uint32_t*)maddr = sbi_load_u32((uint32_t*)uaddr, &_);
+            maddr += 4;
+            uaddr += 4;
+            size -= 4;
+        } else if (size >= 2) {
+            *(uint16_t*)maddr = sbi_load_u16((uint16_t*)uaddr, &_);
+            maddr += 2;
+            uaddr += 2;
+            size -= 2;
+        } else {
+            *(uint8_t*)maddr = sbi_load_u8((uint8_t*)uaddr, &_);
+            ++maddr;
+            ++uaddr;
+            --size;
+        }
+        if (_.cause) {
+            sbi_error("Copy failed at 0x%lx\n", maddr);
+            return 1;
+        }
+    }
+    return 0;
 }

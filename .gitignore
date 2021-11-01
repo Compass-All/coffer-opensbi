@@ -9,3 +9,6 @@ install/
 
 # Development friendly files
 tags
+
+# macos auxiliary files
+.DS_STORE
