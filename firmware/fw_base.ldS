@@ -86,8 +86,8 @@
 	{
 		*(.drvbase)
 	}
-
+/* 
 	.drvconsole :
 	{
 		*(.drvconsole)
-	}
+	} */

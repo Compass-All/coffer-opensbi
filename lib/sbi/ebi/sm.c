@@ -6,10 +6,12 @@
 #include <sbi/riscv_io.h>
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_string.h>
+#include <sbi/sbi_hartmask.h>
 
-#define HOSTOS_CTX (&enclaves[0])
+#define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 
 enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
+hostos_ctx_t hostos_ctx[SBI_HARTMASK_MAX_BITS];
 int enclave_on_core[NUM_CORES];
 spinlock_t enclave_lock, core_lock;
 
@@ -54,6 +56,7 @@ static void init_enclave_context(enclave_ctx_t *ectx)
 				~(MSTATUS_MPP | MSTATUS_SIE | MSTATUS_SPIE);
 	new_mstatus |= MSTATUS_MPP & (MSTATUS_MPP >> 1);
 	new_mstatus |= MSTATUS_SIE;
+	sbi_debug("new_mstatus = %lx\n", new_mstatus);
 	sbi_memset(ectx, 0, sizeof(enclave_ctx_t));
 	ectx->ctx_csr.mstatus = new_mstatus;
 	ectx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
@@ -62,10 +65,10 @@ static void init_enclave_context(enclave_ctx_t *ectx)
 
 static void save_csr_context(csr_ctx_t *ctx, struct sbi_trap_regs *regs)
 {
-	ctx->satp     = csr_read(CSR_SATP);
-	ctx->mepc     = csr_read(CSR_MEPC) + 4;
-	ctx->mstatus  = regs->mstatus;
-	ctx->mideleg  = csr_read(CSR_MIDELEG);
+	ctx->satp    = csr_read(CSR_SATP);
+	ctx->mepc    = csr_read(CSR_MEPC) + 4;
+	ctx->mstatus = regs->mstatus;
+	// ctx->mideleg  = csr_read(CSR_MIDELEG);
 	ctx->sie      = csr_read(CSR_SIE);
 	ctx->stvec    = csr_read(CSR_STVEC);
 	ctx->sstatus  = csr_read(CSR_SSTATUS);
@@ -78,7 +81,7 @@ static void restore_csr_context(csr_ctx_t *ctx, struct sbi_trap_regs *regs)
 	csr_write(CSR_SATP, ctx->satp);
 	flush_tlb();
 
-	csr_write(CSR_MIDELEG, ctx->mideleg);
+	// csr_write(CSR_MIDELEG, ctx->mideleg);
 	csr_write(CSR_SIE, ctx->sie);
 	csr_write(CSR_STVEC, ctx->stvec);
 	csr_write(CSR_SSTATUS, ctx->sstatus);
@@ -89,15 +92,15 @@ static void restore_csr_context(csr_ctx_t *ctx, struct sbi_trap_regs *regs)
 	regs->mstatus = ctx->mstatus;
 }
 
-static void save_umode_context(enclave_ctx_t *ectx, struct sbi_trap_regs *regs)
+static void save_umode_context(uintptr_t *usr_ctx, struct sbi_trap_regs *regs)
 {
-	sbi_memcpy(ectx->eapp_ctx, regs, EAPP_CTX_SIZE);
+	sbi_memcpy(usr_ctx, regs, EAPP_CTX_SIZE);
 }
 
-static void restore_umode_context(enclave_ctx_t *ectx,
+static void restore_umode_context(uintptr_t *usr_ctx,
 				  struct sbi_trap_regs *regs)
 {
-	sbi_memcpy(regs, ectx->eapp_ctx, EAPP_CTX_SIZE);
+	sbi_memcpy(regs, usr_ctx, EAPP_CTX_SIZE);
 }
 
 // static void enclave_mem_free(enclave_ctx_t* ectx)
@@ -164,12 +167,12 @@ void init_sm(void)
 {
 	size_t i;
 	init_memory_pool();
-	HOSTOS_CTX->status = ENC_RUN;
+	// HOSTOS_CTX->status = ENC_RUN;
 	for (i = 1; i <= NUM_ENCLAVE; ++i)
 		enclaves[i].status = ENC_FREE;
 	SPIN_LOCK_INIT(&enclave_lock);
 	SPIN_LOCK_INIT(&core_lock);
-	sbi_debug("enclaves init successfully!");
+	sbi_debug("enclaves init successfully!\n");
 }
 
 /*
@@ -250,8 +253,8 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 	sbi_debug("regs @0x%p\n", regs);
 	if (ectx->status != ENC_LOAD) {
 		sbi_error("Invalid runtime state! eid = %lx\n", id);
-		sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
-			  ectx->status, HOSTOS_CTX->status);
+		// sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
+		// 	  ectx->status, HOSTOS_CTX->status);
 		return EBI_ERROR;
 	}
 	sbi_debug("Entering enclave #0x%lx\n", id);
@@ -262,7 +265,7 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 
 	// TODO(Configure PMP, save context)
 	pmp_switch(ectx);
-	save_umode_context(HOSTOS_CTX, regs);
+	save_umode_context(HOSTOS_CTX->usr_ctx, regs);
 	save_csr_context(&HOSTOS_CTX->ctx_csr, regs);
 	restore_csr_context(&ectx->ctx_csr, regs);
 	flush_tlb();
@@ -303,8 +306,8 @@ uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 
 	// Switch runtime status
 	spin_lock(&enclave_lock);
-	HOSTOS_CTX->status = ENC_IDLE;
-	ectx->status	   = ENC_RUN;
+	// HOSTOS_CTX->status = ENC_IDLE;
+	ectx->status = ENC_RUN;
 	spin_unlock(&enclave_lock);
 	return id;
 }
@@ -327,7 +330,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 	}
 
 	enclaves[id].status = ENC_FREE;
-	HOSTOS_CTX->status  = ENC_RUN;
+	// HOSTOS_CTX->status  = ENC_RUN;
 	spin_unlock(&enclave_lock);
 
 	sbi_debug("Exiting encalve #0x%lx\n", id);
@@ -344,7 +347,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 
 	// TODO(Linux still needs PMP to prevent access)
 	pmp_switch(NULL);
-	restore_umode_context(HOSTOS_CTX, regs);
+	restore_umode_context(HOSTOS_CTX->usr_ctx, regs);
 	restore_csr_context(&HOSTOS_CTX->ctx_csr, regs);
 
 	// #ifdef EBI_DEBUG
@@ -369,25 +372,30 @@ uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 	return EBI_OK;
 }
 
+// TODO Below not tested!
+
 uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 {
-	enclave_ctx_t *from = &enclaves[eid];
+	enclave_ctx_t *ectx = &enclaves[eid];
 	uint32_t hartid	    = current_hartid();
 
-	if (from->status != ENC_RUN) {
+	if (ectx->status != ENC_RUN) {
 		sbi_error("Suspend error\n");
 		return EBI_ERROR;
 	}
 
 	enclave_on_core[hartid] = 0;
-	save_umode_context(from, regs);
-	save_csr_context(&from->ctx_csr, regs);
+	save_umode_context(ectx->usr_ctx, regs);
+	save_csr_context(&ectx->ctx_csr, regs);
 
 	// TODO(PMP related)
-	// pmp_switch(from);
+	// pmp_switch(ectx);
 
-	csr_write(CSR_SATP, 0);
-	from->status = ENC_IDLE;
+	restore_csr_context(&HOSTOS_CTX->ctx_csr, regs);
+	restore_umode_context(HOSTOS_CTX->usr_ctx, regs);
+
+	// csr_write(CSR_SATP, 0);
+	ectx->status = ENC_IDLE;
 
 	flush_tlb();
 	return 0;
@@ -395,9 +403,9 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 
 uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 {
-	enclave_ctx_t *into = &enclaves[eid];
+	enclave_ctx_t *ectx = &enclaves[eid];
 	uint32_t hartid	    = current_hartid();
-	if (into->status != ENC_IDLE) {
+	if (ectx->status != ENC_IDLE) {
 		sbi_error("Resume %lx error\n", eid);
 		// while(1);
 		return EBI_ERROR;
@@ -407,10 +415,13 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 	enclave_on_core[hartid] = eid;
 	// spin_unlock(&core_lock);
 
-	pmp_switch(into);
-	restore_csr_context(&into->ctx_csr, regs);
-	restore_umode_context(into, regs);
+	save_umode_context(HOSTOS_CTX->usr_ctx, regs);
+	save_csr_context(&HOSTOS_CTX->ctx_csr, regs);
 
-	into->status = ENC_RUN;
+	pmp_switch(ectx);
+	restore_csr_context(&ectx->ctx_csr, regs);
+	restore_umode_context(ectx->usr_ctx, regs);
+
+	ectx->status = ENC_RUN;
 	return eid;
 }

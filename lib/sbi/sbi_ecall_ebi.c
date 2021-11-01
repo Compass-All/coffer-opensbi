@@ -70,7 +70,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 	case SBI_EXT_EBI_SUSPEND:
 		sbi_debug("suspend enclave %x\n", eid);
 		suspend_enclave(eid, regs);
-		resume_enclave(0, regs);
+		// resume_enclave(0, regs);
 		break;
 
 	case SBI_EXT_EBI_RESUME:
@@ -79,10 +79,11 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 			sbi_error("should call resume from Linux\n");
 			break;
 		}
-		suspend_enclave(0, regs);
-		if (resume_enclave(regs->a0, regs) == EBI_ERROR) {
-			resume_enclave(0, regs);
-		}
+		// suspend_enclave(0, regs);
+		// if (resume_enclave(regs->a0, regs) == EBI_ERROR) {
+		// 	resume_enclave(0, regs);
+		// }
+		resume_enclave(eid, regs);
 		break;
 
 	case SBI_EXT_EBI_PERI_INFORM:
@@ -112,9 +113,12 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		} else {
 			sbi_error("allocation failed\n");
 			//TODO (wtf?), retuern failed
-			while (1)
-				;
-			exit_enclave(regs);
+			// while (1)
+			// 	;
+			// exit_enclave(regs);
+			regs->a1 = 0;
+			regs->a2 = 0;
+			ret	 = SBI_ERR_FAILED;
 		}
 		break;
 

@@ -26,7 +26,7 @@ typedef struct {
 	uintptr_t mepc;
 	uintptr_t mstatus;
 	// uintptr_t medeleg;
-	uintptr_t mideleg;
+	// uintptr_t mideleg;
 
 	uintptr_t sstatus;
 	uintptr_t stvec;
@@ -45,7 +45,7 @@ typedef struct {
 	uintptr_t eapp_start;
 	size_t eapp_size;
 	uintptr_t eapp_param;
-	uintptr_t eapp_ctx[CTX_INDEX_MAX];
+	uintptr_t usr_ctx[CTX_INDEX_MAX];
 
 	// physcial address and mapping
 	uintptr_t start_pa;
@@ -58,6 +58,11 @@ typedef struct {
 	peri_addr_t peri_list[PERI_NUM_MAX];
 	uint8_t peri_cnt;
 } enclave_ctx_t;
+
+typedef struct {
+	csr_ctx_t ctx_csr;
+	uintptr_t usr_ctx[CTX_INDEX_MAX];
+} hostos_ctx_t;
 
 extern enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 extern int enclave_on_core[NUM_CORES];
