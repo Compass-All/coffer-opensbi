@@ -30,11 +30,11 @@ inline bool is_free(int pn)
 
 void free_regions(region_t* rgns, size_t n);
 
-void dump_parition_ownership();
+void dump_partition_ownership();
 void init_memory_pool(void);
-uintptr_t alloc_paritions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num);
-void free_parition_for_enclave(int eid);
-int parition_migration(uintptr_t src_pn, uintptr_t dst_pn);
+uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num);
+void free_partition_for_enclave(int eid);
+int partition_migration(uintptr_t src_pn, uintptr_t dst_pn);
 int copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size);
 void free_enclave_memory(enclave_ctx_t* ectx);
 

@@ -28,7 +28,7 @@ static int pa_to_partition_down(uintptr_t pa)
 	return diff / MEMORY_POOL_SIZE;
 }
 
-// find the largest continuous free paritions, O(N)
+// find the largest continuous free partitions, O(N)
 // maybe we can add some data structute to maintain relavant info
 region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end, int req_num)
 {

@@ -146,7 +146,7 @@ static size_t init_enclave(size_t mem_size)
 
 	// Allocate initial memory
 	// ectx->start_pa = 0;
-	ectx->start_pa = alloc_paritions_for_enclave(
+	ectx->start_pa = alloc_partitions_for_enclave(
 		ectx, 0xc00000000,
 		PARTITION_UP(mem_size + EPAGE_SIZE) >> PARTITION_SHIFT);
 	sbi_debug("Start PA = 0x%lx\n", ectx->start_pa);
