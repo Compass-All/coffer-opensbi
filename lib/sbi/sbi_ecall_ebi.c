@@ -91,7 +91,11 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		break;
 
 	case SBI_EXT_EBI_GOTO_BACKEND:
-		ret = goto_backend_driver(eid, regs);
+		ret = goto_backend_driver(eid, 0, regs);
+		break;
+	
+	case SBI_EXT_EBI_BACK_FROM_BACKEND:
+		ret = back_from_backend_driver(eid, 0, regs);
 		break;
 
 		// case SBI_EXT_EBI_FETCH:

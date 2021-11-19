@@ -11,9 +11,12 @@
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 
 enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
+enclave_ctx_t backend_driver_ctx[NUM_BACKEND_DRV];
 hostos_ctx_t hostos_ctx[SBI_HARTMASK_MAX_BITS];
+
 int enclave_on_core[NUM_CORES];
 spinlock_t enclave_lock, core_lock;
+spinlock_t backend_driver_lock[NUM_BACKEND_DRV];
 
 extern char _base_start, _base_end;
 extern char _be_dma_start,  _be_dma_end;
@@ -164,6 +167,20 @@ static size_t init_enclave(size_t mem_size)
 	return enclave_id;
 }
 
+static void init_backend_drivers()
+{
+	uintptr_t be_dma_start = (uintptr_t)&_be_dma_start;
+	enclave_ctx_t *dma_drv_ctx = &backend_driver_ctx[0];
+	intptr_t new_mstatus = csr_read(CSR_MSTATUS) &
+				~(MSTATUS_MPP | MSTATUS_SIE | MSTATUS_SPIE);
+	new_mstatus |= MSTATUS_MPP & (MSTATUS_MPP >> 1);
+
+	dma_drv_ctx->ctx_csr.mepc = be_dma_start;
+	dma_drv_ctx->ctx_csr.satp = 0;
+	dma_drv_ctx->ctx_csr.mstatus = new_mstatus;
+	dma_drv_ctx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
+}
+
 void init_sm(void)
 {
 	size_t i;
@@ -173,6 +190,12 @@ void init_sm(void)
 		enclaves[i].status = ENC_FREE;
 	SPIN_LOCK_INIT(&enclave_lock);
 	SPIN_LOCK_INIT(&core_lock);
+
+	for (i = 0; i < NUM_BACKEND_DRV; i++) {
+		SPIN_LOCK_INIT(&backend_driver_lock[i]);
+	}
+	init_backend_drivers();
+
 	sbi_debug("enclaves init successfully!\n");
 }
 
@@ -427,24 +450,54 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 	return eid;
 }
 
-uintptr_t goto_backend_driver(uintptr_t eid, struct sbi_trap_regs *regs)
+void disable_pmp()
 {
-	uintptr_t be_dma_start = (uintptr_t)&_be_dma_start;
-	uintptr_t be_dma_end = (uintptr_t)&_be_dma_end;
+	uintptr_t p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0, p5 = 0, cfg = 0;
+	asm volatile("csrw pmpaddr0, %[p0]\n\t"
+		     "csrw pmpaddr1, %[p1]\n\t"
+		     "csrw pmpaddr2, %[p2]\n\t"
+		     "csrw pmpaddr3, %[p3]\n\t"
+		     "csrw pmpaddr4, %[p4]\n\t"
+		     "csrw pmpaddr5, %[p5]\n\t"
+		     "csrw pmpcfg0, %[cfg]" ::[p0] "r"(p0),
+		     [p1] "r"(p1), [p2] "r"(p2), [p3] "r"(p3), [p4] "r"(p4),
+		     [p5] "r"(p5), [cfg] "r"(cfg));
+}
 
-	sbi_debug("dma_start = 0x%lx\n", be_dma_start);
-	sbi_debug("dma_start = 0x%lx\n", be_dma_end);
+uintptr_t goto_backend_driver(uintptr_t eid, uintptr_t drv_id, struct sbi_trap_regs *regs)
+{
+	enclave_ctx_t *ectx = &enclaves[eid];
+	enclave_ctx_t *drv_ctx = &backend_driver_ctx[drv_id];
 
+	disable_pmp();
+	
 	spin_lock(&enclave_lock);
+	spin_lock(&backend_driver_lock[drv_id]);
 
 	sbi_debug("suspending enclave %d\n", (int)eid);
-	suspend_enclave(eid, regs);
+	save_umode_context(ectx->usr_ctx, regs);
+	save_csr_context(&ectx->ctx_csr, regs);
 
-	regs->mepc = be_dma_start;
-	csr_write(CSR_SATP, 0);
-	flush_tlb();
-	csr_write(CSR_STVEC, regs->mepc);
+	restore_csr_context(&drv_ctx->ctx_csr, regs);
 
+	spin_unlock(&enclave_lock);
+	return 0;
+}
+
+
+// note: currently we do not change enclave_on_core on entering backend driver
+// and drv_id is temporally a dummy variable
+uintptr_t back_from_backend_driver(uintptr_t eid, uintptr_t drv_id, struct sbi_trap_regs *regs)
+{
+	enclave_ctx_t *ectx = &enclaves[eid];
+
+	spin_lock(&enclave_lock);
+	spin_unlock(&backend_driver_lock[drv_id]);
+
+	sbi_debug("back from backend\n");
+	restore_csr_context(&ectx->ctx_csr, regs);
+	restore_umode_context(ectx->usr_ctx, regs);
+	
 	spin_unlock(&enclave_lock);
 	return 0;
 }

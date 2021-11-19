@@ -10,6 +10,7 @@
 #define PERI_NUM_MAX 128
 
 #define NUM_ENCLAVE 180
+#define NUM_BACKEND_DRV 1
 #define NUM_CORES 10
 
 #ifndef __ASSEMBLER__
@@ -73,7 +74,8 @@ extern uintptr_t enter_enclave(struct sbi_trap_regs *args);
 extern uintptr_t exit_enclave(struct sbi_trap_regs *regs);
 extern uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs *regs);
 extern uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs);
-extern uintptr_t goto_backend_driver(uintptr_t eid, struct sbi_trap_regs *regs);
+extern uintptr_t goto_backend_driver(uintptr_t eid, uintptr_t drv_id, struct sbi_trap_regs *regs);
+extern uintptr_t back_from_backend_driver(uintptr_t eid, uintptr_t drv_id, struct sbi_trap_regs *regs);
 // enclave_ctx_t *eid_to_context(uintptr_t eid);
 // int enclave_num();
 // int check_alive(uintptr_t eid);
