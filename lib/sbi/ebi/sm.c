@@ -16,6 +16,7 @@ int enclave_on_core[NUM_CORES];
 spinlock_t enclave_lock, core_lock;
 
 extern char _base_start, _base_end;
+extern char _be_dma_start,  _be_dma_end;
 
 #ifdef EBI_DEBUG
 uintptr_t get_pa(pte_t *root, uintptr_t va)
@@ -424,4 +425,26 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs *regs)
 
 	ectx->status = ENC_RUN;
 	return eid;
+}
+
+uintptr_t goto_backend_driver(uintptr_t eid, struct sbi_trap_regs *regs)
+{
+	uintptr_t be_dma_start = (uintptr_t)&_be_dma_start;
+	uintptr_t be_dma_end = (uintptr_t)&_be_dma_end;
+
+	sbi_debug("dma_start = 0x%lx\n", be_dma_start);
+	sbi_debug("dma_start = 0x%lx\n", be_dma_end);
+
+	spin_lock(&enclave_lock);
+
+	sbi_debug("suspending enclave %d\n", (int)eid);
+	suspend_enclave(eid, regs);
+
+	regs->mepc = be_dma_start;
+	csr_write(CSR_SATP, 0);
+	flush_tlb();
+	csr_write(CSR_STVEC, regs->mepc);
+
+	spin_unlock(&enclave_lock);
+	return 0;
 }

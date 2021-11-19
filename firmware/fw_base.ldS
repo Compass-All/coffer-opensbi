@@ -86,6 +86,14 @@
 	{
 		*(.drvbase)
 	}
+
+	. = ALIGN(0x1000);
+	
+	.be_dma :
+	{
+		*(.be_dma)
+	}
+
 /* 
 	.drvconsole :
 	{

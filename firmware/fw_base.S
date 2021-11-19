@@ -777,6 +777,15 @@ _base_start:
   .incbin "../build/emodules/rt_base/rt_base.bin"
 _base_end:
 
+  .section ".be_dma","a",@progbits
+
+.align 12
+
+  .globl _be_dma_start, _be_dma_end
+_be_dma_start:
+  .incbin "../build/emodules/be_dma/be_dma.bin"
+_be_dma_end:
+
 /*
   .section ".drvconsole","a",@progbits
 .align 19
