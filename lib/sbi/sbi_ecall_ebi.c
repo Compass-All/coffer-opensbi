@@ -1,5 +1,6 @@
 #include <ebi_ecall.h>
 #include <sbi/ebi/memutil.h>
+#include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/sbi_console.h>
@@ -110,8 +111,10 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         // pa should be passed to enclave by regs
         pa = alloc_partitions_for_enclave(ectx, va, n_partitions);
         if (pa) {
+            sbi_debug("pa: 0x%lx\n", pa);
             regs->a1 = pa;
             regs->a2 = PARTITION_SIZE * n_partitions;
+            pmp_update(ectx);
         } else {
             sbi_error("allocation failed\n");
             // TODO (wtf?), retuern failed

@@ -6,97 +6,99 @@ spinlock_t memory_pool_lock;
 
 static int pa_to_partition_up(uintptr_t pa)
 {
-	uintptr_t diff;
-	if (pa < MEMORY_POOL_START) {
-		pa = MEMORY_POOL_START;
-	}
-	diff = pa - MEMORY_POOL_START;
-	if (diff % PARTITION_SIZE == 0) {
-		return diff / PARTITION_SIZE;
-	}
-	return diff / PARTITION_SIZE + 1;
+    uintptr_t diff;
+    if (pa < MEMORY_POOL_START) {
+        pa = MEMORY_POOL_START;
+    }
+    diff = pa - MEMORY_POOL_START;
+    if (diff % PARTITION_SIZE == 0) {
+        return diff / PARTITION_SIZE;
+    }
+    return diff / PARTITION_SIZE + 1;
 }
 
 static int pa_to_partition_down(uintptr_t pa)
 {
-	uintptr_t diff;
+    uintptr_t diff;
 
-	if (pa > MEMORY_POOL_END) {
-		return MEMORY_POOL_PARTITION_NUM;
-	}
-	diff = pa - MEMORY_POOL_START;
-	return diff / MEMORY_POOL_SIZE;
+    if (pa > MEMORY_POOL_END) {
+        return MEMORY_POOL_PARTITION_NUM;
+    }
+    diff = pa - MEMORY_POOL_START;
+    return diff / MEMORY_POOL_SIZE;
 }
 
 // find the largest continuous free partitions, O(N)
 // maybe we can add some data structute to maintain relavant info
 region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end, int req_num)
 {
-	int i;
-	partition_t *ptn;
-	uintptr_t head = 0, tail = 0;
-	int hit	    = 0;
-	int max_len = 0;
-	int len;
-	region_t ret = { 0 };
-	int start    = pa_to_partition_up(pa_start);
-	int end	     = pa_to_partition_down(pa_end);
+    int i;
+    partition_t* ptn;
+    uintptr_t head = 0, tail = 0;
+    int hit = 0;
+    int max_len = 0;
+    int len;
+    region_t ret = { 0 };
+    int start = pa_to_partition_up(pa_start);
+    int end = pa_to_partition_down(pa_end);
 
-	// for_each_partition_in_pool(memory_pool, ptn, i)
-	for (i = start; i < end; i++) {
-		ptn = &memory_pool[i];
-		if (ptn->owner >= 0 && hit) {
-			len = (int)(tail - head + 1);
-			if (len > max_len) {
-				max_len = len;
-				ret.pn	= head;
-				ret.cnt = max_len;
-			}
-			hit = 0;
-		}
+    // for_each_partition_in_pool(memory_pool, ptn, i)
+    for (i = start; i < end; i++) {
+        ptn = &memory_pool[i];
+        if (ptn->owner >= 0 && hit) {
+            len = (int)(tail - head + 1);
+            if (len > max_len) {
+                max_len = len;
+                ret.pn = head;
+                ret.cnt = max_len;
+            }
+            hit = 0;
+        }
 
-		if (ptn->owner < 0 && !hit) {
-			head = ptn->pn;
-			tail = ptn->pn;
-			hit  = 1;
-			continue;
-		}
+        if (ptn->owner < 0 && !hit) {
+            head = ptn->pn;
+            tail = ptn->pn;
+            hit = 1;
+            continue;
+        }
 
-		if (ptn->owner < 0 && hit) {
-			tail++;
-		}
-	}
+        if (ptn->owner < 0 && hit) {
+            tail++;
+        }
+    }
 
-	if (hit) {
-		len = (int)(tail - head + 1);
-		if (len > max_len) {
-			max_len = len;
-			ret.pn	= head;
-			ret.cnt = max_len;
-		}
-	}
+    if (hit) {
+        len = (int)(tail - head + 1);
+        if (len > max_len) {
+            max_len = len;
+            ret.pn = head;
+            ret.cnt = max_len;
+        }
+    }
 
-	if (ret.cnt > req_num) {
-		ret.pn += (ret.cnt - req_num) / 2;
-		ret.cnt = req_num;
-	}
+    if (ret.cnt > req_num) {
+        ret.pn += (ret.cnt - req_num) / 2;
+        ret.cnt = req_num;
+    }
 
-	return ret;
+    return ret;
 }
 
 // step = -1 or 1
 region_t find_largest_nearby(uintptr_t pn_start, int step, int req_num)
 {
-	int i;
-	region_t ret = { pn_start, 0 };
-	for (i = pn_start; i >= 0 && i < MEMORY_POOL_PARTITION_NUM; i += step) {
-		if ((!is_free(i)) || ret.cnt == req_num) {
-			return ret;
-		}
-		ret.pn -= (step == -1);
-		ret.cnt++;
-	}
-	return ret;
+    int i;
+    region_t ret = { .pn = pn_start, .cnt = 0 };
+    for (i = pn_start; i >= 0 && i < MEMORY_POOL_PARTITION_NUM; i += step) {
+        if ((!is_free(i)) || ret.cnt == req_num) {
+            ret.pn += (step == -1);
+            return ret;
+        }
+        ret.pn -= (step == -1);
+        ret.cnt++;
+    }
+    ret.pn += (step == -1);
+    return ret;
 }
 
 // partition_t *find_avail_partitions(int num)
@@ -121,25 +123,25 @@ region_t find_largest_nearby(uintptr_t pn_start, int step, int req_num)
 
 void init_memory_pool()
 {
-	int i;
-	// partition_t* pt = NULL;
-	for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
-		// pt = &memory_pool[i];
-		memory_pool[i].pn    = i;
-		memory_pool[i].owner = -1;
-	}
+    int i;
+    // partition_t* pt = NULL;
+    for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+        // pt = &memory_pool[i];
+        memory_pool[i].pn = i;
+        memory_pool[i].owner = -1;
+    }
 
-	SPIN_LOCK_INIT(&memory_pool_lock);
+    SPIN_LOCK_INIT(&memory_pool_lock);
 }
 
-void free_regions(region_t *rgns, size_t n)
+void free_regions(region_t* rgns, size_t n)
 {
-	spin_lock(&memory_pool_lock);
-	int i, j;
-	for (i = 0; i < n; ++i) {
-		for (j = 0; j < rgns[i].cnt; ++j) {
-			memory_pool[rgns[i].pn + j].owner = -1;
-		}
-	}
-	spin_unlock(&memory_pool_lock);
+    spin_lock(&memory_pool_lock);
+    int i, j;
+    for (i = 0; i < n; ++i) {
+        for (j = 0; j < rgns[i].cnt; ++j) {
+            memory_pool[rgns[i].pn + j].owner = -1;
+        }
+    }
+    spin_unlock(&memory_pool_lock);
 }
