@@ -292,34 +292,27 @@ uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int nu
 
     spin_lock(&memory_pool_lock);
     // 0. (optimization) check whether there is any section available
-    sbi_debug("Checkpoint 0\n");
     if (eid == 0) { // From Host OS
         // TODO(maintain gap betwen enclave and host OS)
         return alloc_section_for_host_os();
     }
 
     // 1. if the enclave is new-created, allocate partitions to free memory
-    sbi_debug("Checkpoint 1\n");
     if (ectx->mem_regions[0].cnt == 0) {
         avail = find_largest_free(0, -1, num);
-        sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn,
-            avail.cnt);
         return alloc_aux(&ectx->mem_regions[0], &avail, eid);
     }
 
 extend:
-    sbi_debug("Checkpoint 2, num=%d\n", num);
     // 2. if available adjacent partitions exist, direct extend the current one
     for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
         avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1,
             num);
-        sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn, avail.cnt);
         if (avail.cnt >= num) {
             avail.cnt += ectx->mem_regions[i].cnt;
             return alloc_aux(&ectx->mem_regions[i], &avail, eid);
         }
         avail = find_largest_nearby(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt, 1, num);
-        sbi_debug("avail = { pn = %d, cnt = %u }\n", avail.pn, avail.cnt);
         if (avail.cnt >= num) {
             avail.pn = ectx->mem_regions[i].pn;
             avail.cnt += ectx->mem_regions[i].cnt;
@@ -328,14 +321,12 @@ extend:
     }
 
     // 3. if extra PMP entry exists, direct allocate
-    sbi_debug("Checkpoint 3\n");
     if (i < PMP_REGION_MAX) {
         avail = find_largest_free(0, -1, num);
         return alloc_aux(&ectx->mem_regions[i], &avail, eid);
     }
 
     // 4. consider migrating to the largest free space
-    sbi_debug("Checkpoint 4\n");
     tmp = find_smallest_region(ectx);
     avail = find_largest_free(0, -1, tmp->cnt + num);
     if (avail.cnt >= tmp->cnt) {
@@ -344,7 +335,6 @@ extend:
     }
 
     // 5. compaction
-    sbi_debug("Checkpoint 5\n");
     sbi_debug("compact for %ld\n", eid);
     if (tried_flag) {
         spin_unlock(&memory_pool_lock);
@@ -355,8 +345,6 @@ extend:
     goto extend;
 
     __builtin_unreachable();
-    // spin_unlock(&memory_pool_lock);
-    // return 0;
 }
 
 void free_enclave_memory(enclave_ctx_t* ectx)

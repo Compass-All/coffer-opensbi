@@ -55,7 +55,6 @@ static void init_enclave_context(enclave_ctx_t* ectx)
     uintptr_t new_mstatus = csr_read(CSR_MSTATUS) & ~(MSTATUS_MPP | MSTATUS_SIE | MSTATUS_SPIE);
     new_mstatus |= MSTATUS_MPP & (MSTATUS_MPP >> 1);
     new_mstatus |= MSTATUS_SIE;
-    sbi_debug("new_mstatus = %lx\n", new_mstatus);
     sbi_memset(ectx, 0, sizeof(enclave_ctx_t));
     ectx->ctx_csr.mstatus = new_mstatus;
     ectx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
@@ -247,7 +246,6 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
     uintptr_t base_start_addr, base_end_addr;
     size_t base_size;
 
-    sbi_debug("regs @0x%p\n", regs);
     if (ectx->status != ENC_LOAD) {
         sbi_error("Invalid runtime state! eid = %lx\n", id);
         // sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
