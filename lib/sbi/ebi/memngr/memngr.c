@@ -213,21 +213,52 @@ static uint32_t region_migration(region_t* src_region, region_t* dst_region,
     return dst_region->pn + src_region->cnt;
 }
 
+static int parition_swap(int p1, int p2)
+{
+    int free_partition_index = -1;
+    int cur_eid = enclave_on_core[current_hartid()];
+    region_t rg1, rg2, tmp;
+    rg1 = (region_t) { memory_pool[p1].pn, 1 };
+    rg2 = (region_t) { memory_pool[p2].pn, 1 };
+    if (memory_pool[p1].owner == -1) {
+        return region_migration(&rg2, &rg1, cur_eid);
+    }
+    if (memory_pool[p2].owner == -1) {
+        return region_migration(&rg1, &rg2, cur_eid);
+    }
+
+    for (int i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+        if (memory_pool[i].owner == -1) {
+            free_partition_index = i;
+            break;
+        }
+    }
+
+    if (free_partition_index == -1) {
+        sbi_error("NO SPACE FOR COMPACTION");
+        return -1;
+    }
+
+    tmp = (region_t) { memory_pool[free_partition_index].pn, 1 };
+    region_migration(&rg1, &tmp, cur_eid);
+    region_migration(&rg2, &rg1, cur_eid);
+    region_migration(&tmp, &rg2, cur_eid);
+
+    sbi_memset((void*)(PN_TO_PA(memory_pool[free_partition_index].pn)), 0, PARTITION_SIZE);
+    return 0;
+}
+
 // TODO(needs huge improvement)
 static void page_compaction()
 {
-    // int i;
-    // partition_t *sec, *tmp;
-    // int done = 1;
-    // region_t left_most = { 0, 0 };
-    // static int count = 0;
-
-    // #ifdef EBI_DEBUG
-    // 	dump_section_ownership();
-    // #endif
+    int i, x, last = 0;
+    region_t* tmp_enc_regions;
+#ifdef EBI_DEBUG
+    // dump_section_ownership();
+#endif
 
     sbi_debug("[M mode section_compaction]\n");
-    sbi_error("PAGE COMPACTION NOT IMPLEMENTED YET");
+    // sbi_error("PAGE COMPACTION NOT IMPLEMENTED YET");
 
 #ifdef EBI_EVAL
     // dump_utilization_rate();
@@ -251,7 +282,7 @@ static void page_compaction()
     //             // dump_section_ownership();
     //             return;
     //         }
-    //     }
+    //    ˝ }
     // }
     // for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
     //     if (memory_pool[i].owner != -1) {
@@ -263,6 +294,38 @@ static void page_compaction()
 
     //     }
     // }
+
+    for (i = 1; i < MEMORY_POOL_PARTITION_NUM; i++) {
+        if (memory_pool[i].owner == memory_pool[i - 1].owner) {
+            continue;
+        }
+        for (x = i + 1; x < MEMORY_POOL_PARTITION_NUM; x++) {
+            if (memory_pool[x].owner == memory_pool[i - 1].owner) {
+                break;
+            }
+        }
+        // No other patitions anymore
+        if (x == MEMORY_POOL_PARTITION_NUM) {
+            continue;
+        }
+
+        parition_swap(i, x);
+    }
+
+    // rebuild regions for all enclaves
+    for (i = 1; i < MEMORY_POOL_PARTITION_NUM; i++) {
+        if (memory_pool[i].owner == -1) {
+            continue;
+        }
+        if (memory_pool[i].owner != memory_pool[i - 1].owner) {
+            tmp_enc_regions = enclaves[memory_pool[i - 1].owner].mem_regions;
+            sbi_memset(tmp_enc_regions, 0, PMP_REGION_MAX * sizeof(region_t));
+            tmp_enc_regions[0].pn = last;
+            tmp_enc_regions[0].cnt = i - last;
+            last = i;
+            // enclaves[memory_pool[i-1].owner].mem_regions[0] =
+        }
+    }
 }
 
 // TODO (alloc for Linux)
@@ -287,7 +350,7 @@ uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int nu
     region_t avail;
     region_t* tmp;
     int tried_flag = 0;
-
+    uintptr_t ret;
     eid = ectx->id;
 
     spin_lock(&memory_pool_lock);
@@ -331,7 +394,11 @@ extend:
     avail = find_largest_free(0, -1, tmp->cnt + num);
     if (avail.cnt >= tmp->cnt) {
         spin_unlock(&memory_pool_lock);
-        return PN_TO_PA(region_migration(tmp, &avail, eid));
+        ret = PN_TO_PA(region_migration(tmp, &avail, eid));
+        //TODO (update regions?)
+        tmp->pn = avail.pn;
+
+        return ret;
     }
 
     // 5. compaction
