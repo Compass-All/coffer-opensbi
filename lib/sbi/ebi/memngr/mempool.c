@@ -80,7 +80,7 @@ region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end, int req_num)
         ret.pn += (ret.cnt - req_num) / 2;
         ret.cnt = req_num;
     }
-
+    // sbi_debug("largest free is region@{pn=%d, cnt=%d}\n", ret.pn, ret.cnt);
     return ret;
 }
 
@@ -136,7 +136,7 @@ void init_memory_pool()
 
 void free_regions(region_t* rgns, size_t n)
 {
-    spin_lock(&memory_pool_lock);
+    spin_trylock(&memory_pool_lock);
     int i, j;
     for (i = 0; i < n; ++i) {
         for (j = 0; j < rgns[i].cnt; ++j) {

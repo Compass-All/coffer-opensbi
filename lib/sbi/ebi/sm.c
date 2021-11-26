@@ -58,7 +58,6 @@ static void init_enclave_context(enclave_ctx_t* ectx)
     sbi_memset(ectx, 0, sizeof(enclave_ctx_t));
     ectx->ctx_csr.mstatus = new_mstatus;
     ectx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
-    ectx->ctx_csr.mepc = ectx->start_pa;
 }
 
 static void save_csr_context(csr_ctx_t* ctx, struct sbi_trap_regs* regs)
@@ -149,7 +148,7 @@ static size_t init_enclave(size_t mem_size)
         PARTITION_UP(mem_size + EPAGE_SIZE) >> PARTITION_SHIFT);
     sbi_debug("Start PA = 0x%lx\n", ectx->start_pa);
 
-    ectx->ctx_csr.mepc = ectx->start_pa;
+    // ectx->ctx_csr.mepc = ectx->start_pa;
     if (!ectx->start_pa) {
         sbi_error("Failed to allocate section for enclave #0x%lx\n",
             ectx->id);
@@ -252,7 +251,10 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
         // 	  ectx->status, HOSTOS_CTX->status);
         return EBI_ERROR;
     }
+
+    ectx->ctx_csr.mepc = ectx->start_pa;
     sbi_debug("Entering enclave #0x%lx\n", id);
+    sbi_debug("start_pa: %lx, eapp_start: %lx, regions[0]={pn:%d, cnt:%d}\n", ectx->start_pa, ectx->eapp_start, ectx->mem_regions[0].pn, ectx->mem_regions[0].cnt);
 
     // Copy user parameters
     // memcpy_from_user(ectx->user_param, regs->a2, regs->a1);

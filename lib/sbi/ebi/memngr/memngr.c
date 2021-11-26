@@ -1,3 +1,4 @@
+#include "mem_tools.h"
 #include "mempool.h"
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
@@ -79,7 +80,7 @@ static inverse_map_t* look_up_inverse_map(inverse_map_t* inv_map, uintptr_t pa)
     // 	&& pa < inv_map[i].pa + inv_map[i].count * EPAGE_SIZE)
     // 		return &inv_map[i];
     // }
-    if(!inv_map){
+    if (!inv_map) {
         return NULL;
     }
     // entry search (assume properly invoked)
@@ -93,14 +94,19 @@ static inverse_map_t* look_up_inverse_map(inverse_map_t* inv_map, uintptr_t pa)
 
 static void update_leaf_pte(uintptr_t root, uintptr_t va, uintptr_t pa)
 {
-    pte_t* entry = get_pte((pte_t*)root, va);
+    pte_t* entry = NULL;
+    if (!root) {
+        return;
+    }
+    entry = get_pte((pte_t*)root, va);
     if (entry) {
         entry->ppn = pa >> EPAGE_SHIFT;
     }
 }
 
-static uint32_t region_migration(region_t *src_region, region_t *dst_region,
-                                 int current_id) {
+static uint32_t region_migration(region_t* src_region, region_t* dst_region,
+    int current_id)
+{
     uintptr_t src_pa = PN_TO_PA(src_region->pn);
     uintptr_t dst_pa = PN_TO_PA(dst_region->pn);
     uintptr_t pa_diff = dst_pa - src_pa;
@@ -109,64 +115,73 @@ static uint32_t region_migration(region_t *src_region, region_t *dst_region,
     uintptr_t linear_start_va = memory_pool[src_region->pn].va;
     // uint32_t hartid		  = current_hartid();
     // uintptr_t eid		  = (uintptr_t)enclave_on_core[hartid];
-    enclave_ctx_t *ectx = &enclaves[src_owner];
+    enclave_ctx_t* ectx = &enclaves[src_owner];
     bool in_pagetable = 0;
     uintptr_t *pt_root_addr = NULL, *offset_addr = NULL;
-    inverse_map_t *inv_map_addr = NULL;
+    inverse_map_t* inv_map_addr = NULL;
     uintptr_t pt_root = 0;
-    int i;
+    int i, pt_pn;
     uintptr_t va, satp, offset;
-    inverse_map_t *inv_map_entry;
+    inverse_map_t* inv_map_entry;
 
-    pt_root_addr = (uintptr_t *) ectx->pt_root_addr;
-    if(pt_root_addr) {
-        int pt_pn = PARTITION_DOWN((uintptr_t) pt_root_addr) >> PARTITION_SHIFT;
-        inv_map_addr = (inverse_map_t *) ectx->inverse_map_addr;
-        offset_addr = (uintptr_t *) ectx->lmap_offset_addr;
+    pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
+    if (pt_root_addr) {
+        pt_pn = ((uintptr_t)pt_root_addr - MEMORY_POOL_START) >> PARTITION_SHIFT;
+        inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
+        offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
         pt_root = *pt_root_addr;
 
         // 1. judge whether the region contains pagetable
-        if (src_region->pn <= pt_pn && pt_pn <= src_region->pn + src_region->cnt) {
+        if (src_region->pn <= pt_pn && pt_pn < src_region->pn + src_region->cnt) {
             sbi_debug("the region to be migrated contains pagetable\n");
             in_pagetable = true;
         }
-    }
-    else{
+    } else {
         in_pagetable = false;
     }
     sbi_debug("perfroming migration from PN#%d to PN#%d, linear_start_va = 0x%lx\n", src_region->pn, dst_region->pn,
-              linear_start_va);
-
-
+        linear_start_va);
 
     // 2. Copy, set VA&owner
-    sbi_memcpy((void *) dst_pa, (void *) src_pa, migrated_sz);
-    // memory_pool[dst_region.]->owner = src_owner;
-    // dst_sec->va = linear_start_va;
+    sbi_memcpy((void*)dst_pa, (void*)src_pa, migrated_sz);
     for (i = 0; i < src_region->cnt; i++) {
         memory_pool[dst_region->pn + i].owner = ectx->id;
         memory_pool[dst_region->pn + i].va = linear_start_va + PARTITION_SIZE * i;
     }
 
+    pt_pn = (ectx->start_pa - MEMORY_POOL_START )>> PARTITION_SHIFT;
+    sbi_debug("pt_pn: %d, src_region: region@{pn=%d, cnt=%d}\n", pt_pn, src_region->pn, src_region->cnt);
+    if (src_region->pn <= pt_pn && pt_pn < src_region->pn + src_region->cnt) {
+        ectx->start_pa += pa_diff;
+        sbi_debug("updtate start_pa:%lx\n", ectx->start_pa);
+    }
+
+    pt_pn = (ectx->eapp_start - MEMORY_POOL_START)>> PARTITION_SHIFT;
+    if (src_region->pn <= pt_pn && pt_pn < src_region->pn + src_region->cnt) {
+        ectx->eapp_start += pa_diff;
+        sbi_debug("updtate eapp_start:%lx\n", ectx->eapp_start);
+    }
+
     // 3. For base module, calculate the new PA of pt_root,
     //    inv_map, and va_pa_offset.
     //    Update the enclave context, and their value accordingly
+    // TODO(this kind of judgement is not reasonable, since page table may not initialize)
     if (in_pagetable) {
         ectx->pt_root_addr += pa_diff;
         ectx->inverse_map_addr += pa_diff;
         ectx->lmap_offset_addr += pa_diff;
-        ectx->start_pa += pa_diff;
+
         // ectx->drv_list += pa_diff;
 
-        pt_root_addr = (uintptr_t *) ectx->pt_root_addr;
-        inv_map_addr = (inverse_map_t *) ectx->inverse_map_addr;
-        offset_addr = (uintptr_t *) ectx->lmap_offset_addr;
+        pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
+        inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
+        offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
 
         // Update pt_root
         *pt_root_addr += pa_diff; // value of pt_root update
         pt_root = *pt_root_addr;
         satp = pt_root >> EPAGE_SHIFT;
-        satp |= (uintptr_t) SATP_MODE_SV39 << 60;
+        satp |= (uintptr_t)SATP_MODE_SV39 << 60;
 
         if (current_id == src_owner) {
             csr_write(CSR_SATP, satp);
@@ -195,12 +210,12 @@ static uint32_t region_migration(region_t *src_region, region_t *dst_region,
     }
 
     for (offset = 0; offset < migrated_sz; offset += EPAGE_SIZE) {
-        inv_map_entry = look_up_inverse_map((inverse_map_t *) inv_map_addr, src_pa + offset);
+        inv_map_entry = look_up_inverse_map((inverse_map_t*)inv_map_addr, src_pa + offset);
         if (inv_map_entry) {
             for (i = 0; i < inv_map_entry->count; i++) {
                 va = inv_map_entry->va + i * EPAGE_SIZE;
                 update_leaf_pte(pt_root, va,
-                                inv_map_entry->pa + pa_diff + i * EPAGE_SIZE);
+                    inv_map_entry->pa + pa_diff + i * EPAGE_SIZE);
             }
             inv_map_entry->pa += pa_diff;
         }
@@ -209,8 +224,6 @@ static uint32_t region_migration(region_t *src_region, region_t *dst_region,
     // 5. Free the source sectino
     free_regions(src_region, 1);
 
-    // 6. Flush TLB and D-cache
-    flush_tlb();
     // flush_dcache_range(dst_pa, dst_pa + SECTION_SIZE);
     // invalidate_dcache_range(src_pa, src_pa + SECTION_SIZE);
     // if (!in_pagetable) {
@@ -256,13 +269,12 @@ static int partition_swap(int p1, int p2)
     return 0;
 }
 
-// TODO(needs huge improvement)
 static void page_compaction()
 {
     int i, x, last = 0;
     region_t* tmp_enc_regions;
 #ifdef EBI_DEBUG
-    // dump_section_ownership();
+    dump_partition_ownership();
 #endif
 
     sbi_debug("[M mode section_compaction]\n");
@@ -303,6 +315,10 @@ static void page_compaction()
             // enclaves[memory_pool[i-1].owner].mem_regions[0] =
         }
     }
+#ifdef EBI_DEBUG
+    sbi_debug("Partition Compaction Finished\n");
+    dump_partition_ownership();
+#endif
 }
 
 // TODO (alloc for Linux)
@@ -337,15 +353,15 @@ uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int nu
         return alloc_section_for_host_os();
     }
 
+extend:
     // 1. if the enclave is new-created, allocate partitions to free memory
     if (ectx->mem_regions[0].cnt == 0) {
         avail = find_largest_free(0, -1, num);
-        if(avail.cnt < num)
+        if (avail.cnt < num)
             goto compact;
         return alloc_aux(&ectx->mem_regions[0], &avail, eid);
     }
 
-extend:
     // 2. if available adjacent partitions exist, direct extend the current one
     for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
         avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1,
@@ -374,9 +390,10 @@ extend:
     if (avail.cnt >= tmp->cnt) {
         spin_unlock(&memory_pool_lock);
         ret = PN_TO_PA(region_migration(tmp, &avail, eid));
-        //TODO (update regions?)
-        tmp->pn = avail.pn;
 
+        // Flush TLB and D-cache
+        flush_tlb();
+        sbi_debug("flush tlb finished\n");
         return ret;
     }
 
@@ -388,6 +405,10 @@ compact:
         return out_of_memory();
     }
     page_compaction();
+    // Flush TLB and D-cache
+    flush_tlb();
+    sbi_debug("flush tlb finished\n");
+
     tried_flag = 1;
     goto extend;
 

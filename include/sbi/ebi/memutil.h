@@ -30,7 +30,6 @@ inline bool is_free(int pn)
 
 void free_regions(region_t* rgns, size_t n);
 
-void dump_partition_ownership();
 void init_memory_pool(void);
 uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num);
 void free_partition_for_enclave(int eid);

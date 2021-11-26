@@ -7,6 +7,8 @@ extern spinlock_t memory_pool_lock;
 
 #define PN_TO_PA(pn) \
     (MEMORY_POOL_START + ((uintptr_t)(pn) << PARTITION_SHIFT))
+#define PA_TO_PN(pa) \
+    ((((uintptr_t) (pa)) - MEMORY_POOL_START) >> PARTITION_SHIFT)
 
 region_t find_largest_free(uintptr_t pa_start, uintptr_t pa_end, int req_num);
 region_t find_largest_nearby(uintptr_t pn_start, int step, int req_num);
