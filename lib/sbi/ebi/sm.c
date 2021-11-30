@@ -28,7 +28,7 @@ uintptr_t get_pa(pte_t* root, uintptr_t va)
     while (1) {
         tmp_entry = root[l[i]];
         if (!tmp_entry.pte_v) {
-            sbi_error("Invalid\n");
+            // sbi_error("Invalid\n");
             return 0;
         }
         if ((tmp_entry.pte_r | tmp_entry.pte_w | tmp_entry.pte_x)) {
@@ -48,7 +48,6 @@ uintptr_t get_pa(pte_t* root, uintptr_t va)
 }
 #endif // EBI_DEBUG
 
-// TODO(Mingde) ask you to rewrite it
 static void init_enclave_context(enclave_ctx_t* ectx)
 {
     // these three sentences seem to be optimized
@@ -144,7 +143,7 @@ static size_t init_enclave(size_t mem_size)
     // Allocate initial memory
     // ectx->start_pa = 0;
     ectx->start_pa = alloc_partitions_for_enclave(
-        ectx, 0xc00000000,
+        ectx, 0xC0000000,
         PARTITION_UP(mem_size + EPAGE_SIZE) >> PARTITION_SHIFT);
     sbi_debug("Start PA = 0x%lx\n", ectx->start_pa);
 
@@ -200,6 +199,7 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     size_t payload_size = regs->a1;
     enclave_ctx_t* ectx = NULL;
     uintptr_t enclave_id = 0;
+    uint32_t hart_id = current_hartid();
 
     // uintptr_t pa_start;
 
@@ -215,7 +215,7 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     base_size = base_end_addr - base_start_addr;
 
     if ((enclave_id = init_enclave(PARTITION_UP(base_size) + PARTITION_UP(payload_size))) == EBI_ERROR) {
-        return EBI_ERROR;
+        return regs->a0 = EBI_ERROR;
     }
     ectx = &enclaves[enclave_id];
 
@@ -230,30 +230,19 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
 
     // Copy payload,
     if (copy_from_user(ectx->eapp_start, payload_addr, payload_size)) {
-        return EBI_ERROR;
+        return regs->a0 = EBI_ERROR;
     }
     ectx->eapp_size = payload_size;
 
-    return regs->a0 = enclave_id;
-}
-
-uintptr_t enter_enclave(struct sbi_trap_regs* regs)
-{
-    uintptr_t id = regs->a0;
-    enclave_ctx_t* ectx = &enclaves[id];
-    uint32_t hart_id = current_hartid();
-    uintptr_t base_start_addr, base_end_addr;
-    size_t base_size;
-
     if (ectx->status != ENC_LOAD) {
-        sbi_error("Invalid runtime state! eid = %lx\n", id);
+        sbi_error("init page failed,  eid = %lx\n", enclave_id);
         // sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
         // 	  ectx->status, HOSTOS_CTX->status);
-        return EBI_ERROR;
+        return regs->a0 = EBI_ERROR;
     }
 
     ectx->ctx_csr.mepc = ectx->start_pa;
-    sbi_debug("Entering enclave #0x%lx\n", id);
+    sbi_debug("Entering enclave #0x%lx\n", enclave_id);
     sbi_debug("start_pa: %lx, eapp_start: %lx, regions[0]={pn:%d, cnt:%d}\n", ectx->start_pa, ectx->eapp_start, ectx->mem_regions[0].pn, ectx->mem_regions[0].cnt);
 
     // Copy user parameters
@@ -282,7 +271,7 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
 
     // Assign the enclave to a core
     // spin_lock(&core_lock);
-    enclave_on_core[hart_id] = id;
+    enclave_on_core[hart_id] = enclave_id;
     // spin_unlock(&core_lock);
 
     base_start_addr = (uintptr_t)&_base_start;
@@ -294,7 +283,7 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
     regs->a5 = regs->a1; // a5: argc
     regs->a6 = regs->a2; // a6: argv
     regs->a0 = ectx->start_pa;
-    regs->a1 = id; // a1: id
+    regs->a1 = enclave_id; // a1: id
     regs->a2 = ectx->eapp_start; // a2: mem_start
     regs->a3 = ectx->eapp_size; // a3: usr_size
     regs->a4 = ectx->start_pa + PAGE_UP(base_size); // a4: drv_list, TODO(currently is NULL)
@@ -305,7 +294,28 @@ uintptr_t enter_enclave(struct sbi_trap_regs* regs)
     // HOSTOS_CTX->status = ENC_IDLE;
     ectx->status = ENC_RUN;
     spin_unlock(&enclave_lock);
-    return id;
+    return enclave_id;
+}
+
+inline uintptr_t enter_enclave(struct sbi_trap_regs* regs)
+{
+    //TODO(to check if eid is regs->a1)
+#ifdef EBI_DEBUG
+    int i;
+    uintptr_t *pt_root_addr = (uintptr_t*) enclaves[regs->a0].pt_root_addr;
+    uintptr_t pt_root = *pt_root_addr;
+    sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n",pt_root_addr,pt_root);
+    sbi_debug("enclave memory layout: (pn, va):\n ");
+    for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+        if(memory_pool[i].owner == regs->a0){
+            sbi_printf("(%d, 0x%lx) ", i, memory_pool[i].va);
+            sbi_printf("pa from page table: 0x%lx\n",get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
+        }
+    }
+    sbi_printf("\n");
+#endif
+    sbi_debug("enter_enclave: regs->a0 (id)= %lu, mepc=0x%lx [0x%lx] \n", regs->a0, enclaves[regs->a0].ctx_csr.mepc, get_pa((pte_t*)pt_root, enclaves[regs->a0].ctx_csr.mepc));
+    return resume_enclave(regs->a0, regs);
 }
 
 uintptr_t exit_enclave(struct sbi_trap_regs* regs)
@@ -354,7 +364,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     //     sbi_debug("MEPC: va=%lx, pa=%lx\n", HOSTOS_CTX->ctx_csr.mepc, mepc_pa);
     //     debug_memdump(mepc_pa, 32);
     // #endif
-
+ 
     // dump_csr_context(HOSTOS_CTX);
 
     // #ifdef EBI_DEBUG
@@ -374,7 +384,7 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 {
     enclave_ctx_t* ectx = &enclaves[eid];
     uint32_t hartid = current_hartid();
-
+    sbi_debug("suspend enclave: %ld, mepc=0x%lx, satp=0x%lx\n", eid, regs->mepc, csr_read(satp));
     if (ectx->status != ENC_RUN) {
         sbi_error("Suspend error\n");
         return EBI_ERROR;
@@ -391,6 +401,7 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 
     // csr_write(CSR_SATP, 0);
     ectx->status = ENC_IDLE;
+    regs->a0 = eid;
 
     flush_tlb();
     return 0;
@@ -416,6 +427,8 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
     pmp_switch(ectx);
     restore_csr_context(&ectx->ctx_csr, regs);
     restore_umode_context(ectx->usr_ctx, regs);
+
+    sbi_debug("resume enclave %lu, mepc=0x%lx\n", eid, regs->mepc);
 
     ectx->status = ENC_RUN;
     return eid;

@@ -50,7 +50,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         sbi_debug("enter\n");
         enter_enclave(regs);
         sbi_debug("back from enter_enclave\n");
-        sbi_debug("id = %lu, into->pa: 0x%lx\n", regs->a1, regs->a0);
+        // sbi_debug("id = %lu, into->pa: 0x%lx\n", regs->a1, regs->a0);
         break;
 
     case SBI_EXT_EBI_EXIT:
@@ -69,7 +69,8 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
             sbi_error("should call resume from Linux\n");
             break;
         }
-        resume_enclave(eid, regs);
+        //TODO(resume enclave on current core?)
+        resume_enclave(regs->a0, regs);
         break;
 
     case SBI_EXT_EBI_MEM_ALLOC:
