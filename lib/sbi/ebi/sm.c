@@ -1,3 +1,4 @@
+#include <sbi/ebi/ipi.h>
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
@@ -5,6 +6,7 @@
 #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_io.h>
 #include <sbi/riscv_locks.h>
+#include <sbi/sbi_ecall.h>
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
 
@@ -159,16 +161,31 @@ static size_t init_enclave(size_t mem_size)
     return enclave_id;
 }
 
-void init_sm(void)
+int init_sm(void)
 {
     size_t i;
-    init_memory_pool();
-    // HOSTOS_CTX->status = ENC_RUN;
+    int rc;
+
     for (i = 1; i <= NUM_ENCLAVE; ++i)
         enclaves[i].status = ENC_FREE;
     SPIN_LOCK_INIT(&enclave_lock);
     SPIN_LOCK_INIT(&core_lock);
+
+    init_memory_pool();
+
+    rc = sbi_ecall_register_extension(&ecall_ebi);
+    if (rc) {
+        return rc;
+    }
+
+    rc = sbi_ipi_event_create(&ipi_ebi_pause_ops);
+    if (rc < 0) {
+        return rc;
+    }
+    ipi_ebi_pause_event = rc;
+
     sbi_debug("enclaves init successfully!\n");
+    return 0;
 }
 
 /*

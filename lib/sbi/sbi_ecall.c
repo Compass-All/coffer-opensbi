@@ -7,7 +7,7 @@
  *   Anup Patel <anup.patel@wdc.com>
  */
 
-#include <sbi/ebi/sm.h>
+#include <sbi/ebi/ebi_common.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_ecall.h>
 #include <sbi/sbi_ecall_interface.h>
@@ -142,13 +142,13 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
         }
 
         /*
-		 * This function should return non-zero value only in case of
-		 * fatal error. However, there is no good way to distinguish
-		 * between a fatal and non-fatal errors yet. That's why we treat
-		 * every return value except ETRAP as non-fatal and just return
-		 * accordingly for now. Once fatal errors are defined, that
-		 * case should be handled differently.
-		 */
+         * This function should return non-zero value only in case of
+         * fatal error. However, there is no good way to distinguish
+         * between a fatal and non-fatal errors yet. That's why we treat
+         * every return value except ETRAP as non-fatal and just return
+         * accordingly for now. Once fatal errors are defined, that
+         * case should be handled differently.
+         */
 
         regs->mepc += 4;
         if (extension_id != SBI_EXT_EBI) {
@@ -188,10 +188,6 @@ int sbi_ecall_init(void)
     if (ret)
         return ret;
     ret = sbi_ecall_register_extension(&ecall_vendor);
-    if (ret)
-        return ret;
-    ret = sbi_ecall_register_extension(&ecall_ebi);
-    init_sm();
     if (ret)
         return ret;
 
