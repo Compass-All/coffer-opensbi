@@ -1,5 +1,4 @@
 #include <ebi_ecall.h>
-#include <sbi/ebi/ipi.h>
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
@@ -25,10 +24,10 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
     struct sbi_trap_info* out_trap)
 {
     int ret = 0;
-    ulong core = csr_read(CSR_MHARTID);
+    ulong core = current_hartid();
     int eid = hartid_to_eid(core);
     enclave_ctx_t* ectx = &enclaves[eid];
-    uintptr_t va, pa, n_partitions, hmask = -1;
+    uintptr_t va, pa, n_partitions;
 
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
@@ -61,7 +60,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_SUSPEND:
         sbi_debug("suspend enclave %u\n", eid);
-        suspend_enclave(eid, regs);
+        regs->a0 = suspend_enclave(eid, regs);
         break;
 
     case SBI_EXT_EBI_RESUME:
@@ -70,7 +69,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
             sbi_error("should call resume from Linux\n");
             break;
         }
-        //TODO(resume enclave on current core?)
+        // TODO(resume enclave on current core?)
         resume_enclave(regs->a0, regs);
         break;
 
@@ -111,11 +110,6 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_PUTS:
         sbi_printf("%s", (char*)regs->a0);
-        break;
-
-    case SBI_EXT_EBI_IPI_PAUSE:
-        hmask &= ~(1UL << core);
-        ipi_send_ebi_pause(hmask, 0);
         break;
 
     default:

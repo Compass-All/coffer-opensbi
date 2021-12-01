@@ -20,7 +20,8 @@ typedef enum {
     ENC_FREE, // Unused/unloaded
     ENC_LOAD, // Loaded, but not started
     ENC_IDLE, // Waiting
-    ENC_RUN // Running
+    ENC_RUN, // Running
+    ENC_HALT_BY_SM
 } enclave_status_t;
 
 typedef struct {

@@ -178,11 +178,16 @@ int init_sm(void)
         return rc;
     }
 
-    rc = sbi_ipi_event_create(&ipi_ebi_pause_ops);
+    rc = sbi_ipi_event_create(&ipi_ebi_suspend_ops);
     if (rc < 0) {
         return rc;
     }
-    ipi_ebi_pause_event = rc;
+    ipi_ebi_suspend_event = rc;
+    rc = sbi_ipi_event_create(&ipi_ebi_resume_ops);
+    if (rc < 0) {
+        return rc;
+    }
+    ipi_ebi_resume_event = rc;
 
     sbi_debug("enclaves init successfully!\n");
     return 0;
@@ -316,17 +321,17 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
 
 inline uintptr_t enter_enclave(struct sbi_trap_regs* regs)
 {
-    //TODO(to check if eid is regs->a1)
+    // TODO(to check if eid is regs->a1)
 #ifdef EBI_DEBUG
     int i;
-    uintptr_t *pt_root_addr = (uintptr_t*) enclaves[regs->a0].pt_root_addr;
+    uintptr_t* pt_root_addr = (uintptr_t*)enclaves[regs->a0].pt_root_addr;
     uintptr_t pt_root = *pt_root_addr;
-    sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n",pt_root_addr,pt_root);
+    sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n", pt_root_addr, pt_root);
     sbi_debug("enclave memory layout: (pn, va):\n ");
     for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
-        if(memory_pool[i].owner == regs->a0){
+        if (memory_pool[i].owner == regs->a0) {
             sbi_printf("(%d, 0x%lx) ", i, memory_pool[i].va);
-            sbi_printf("pa from page table: 0x%lx\n",get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
+            sbi_printf("pa from page table: 0x%lx\n", get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
         }
     }
     sbi_printf("\n");
@@ -381,7 +386,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     //     sbi_debug("MEPC: va=%lx, pa=%lx\n", HOSTOS_CTX->ctx_csr.mepc, mepc_pa);
     //     debug_memdump(mepc_pa, 32);
     // #endif
- 
+
     // dump_csr_context(HOSTOS_CTX);
 
     // #ifdef EBI_DEBUG
@@ -418,25 +423,26 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 
     // csr_write(CSR_SATP, 0);
     ectx->status = ENC_IDLE;
-    regs->a0 = eid;
+    // regs->a0 = eid;
 
     flush_tlb();
-    return 0;
+    return eid;
 }
 
 uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 {
     enclave_ctx_t* ectx = &enclaves[eid];
     uint32_t hartid = current_hartid();
-    if (ectx->status != ENC_IDLE) {
+    if (ectx->status != ENC_IDLE || ectx->status != ENC_HALT_BY_SM) {
         sbi_error("Resume %lx error\n", eid);
         // while(1);
         return EBI_ERROR;
     }
-
-    // spin_lock(&core_lock);
+    if (ectx->status != ENC_HALT_BY_SM && enclave_on_core[hartid] != 0) {
+        sbi_error("Current hart already occupied!\n");
+        return EBI_ERROR;
+    }
     enclave_on_core[hartid] = eid;
-    // spin_unlock(&core_lock);
 
     save_umode_context(HOSTOS_CTX->usr_ctx, regs);
     save_csr_context(&HOSTOS_CTX->ctx_csr, regs);

@@ -1,23 +1,50 @@
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/sm.h>
 #include <sbi/riscv_asm.h>
-#include <sbi/sbi_scratch.h>
 
-uint32_t ipi_ebi_pause_event = SBI_IPI_EVENT_MAX;
+uint32_t ipi_ebi_suspend_event = SBI_IPI_EVENT_MAX;
+uint32_t ipi_ebi_resume_event = SBI_IPI_EVENT_MAX;
 
-static void process_ipi_ebi_pause(struct sbi_scratch* scratch)
+static void process_ipi_ebi_suspend(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
 {
-    sbi_debug("Hart #%d received IPI_EBI_PAUSE\n", current_hartid());
-    wfi();
-    sbi_debug("Hart #%d after wfi\n", current_hartid());
+    uintptr_t hartid = current_hartid();
+    uintptr_t eid = enclave_on_core[hartid];
+    enclave_ctx_t* ectx = &enclaves[eid];
+    sbi_debug("Hart #%lu received IPI_EBI_SUSPEND\n", hartid);
+    if (regs && eid && ectx->status == ENC_RUN) {
+        suspend_enclave(eid, regs);
+        enclave_on_core[hartid] = eid;
+        ectx->status = ENC_HALT_BY_SM;
+    }
 }
 
-int ipi_send_ebi_pause(ulong hmask, ulong hbase)
+static void process_ipi_ebi_resume(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
 {
-    return sbi_ipi_send_many(hmask, hbase, ipi_ebi_pause_event, NULL);
+    uintptr_t hartid = current_hartid();
+    uintptr_t eid = enclave_on_core[hartid];
+    enclave_ctx_t* ectx = &enclaves[eid];
+    sbi_debug("Hart #%lu received IPI_EBI_RESUME\n", hartid);
+    if (regs && eid && ectx->status == ENC_HALT_BY_SM) {
+        resume_enclave(eid, regs);
+    }
 }
 
-struct sbi_ipi_event_ops ipi_ebi_pause_ops = {
-    .name = "IPI_EBI_PAUSE",
-    .process = process_ipi_ebi_pause,
+int ipi_send_ebi_suspend(void)
+{
+    return sbi_ipi_send_many(~(1UL << current_hartid()), 0, ipi_ebi_suspend_event, NULL);
+}
+
+int ipi_send_ebi_resume(void)
+{
+    return sbi_ipi_send_many(~(1UL << current_hartid()), 0, ipi_ebi_resume_event, NULL);
+}
+
+struct sbi_ipi_event_ops ipi_ebi_suspend_ops = {
+    .name = "IPI_EBI_SUSPEND",
+    .process = process_ipi_ebi_suspend,
+};
+
+struct sbi_ipi_event_ops ipi_ebi_resume_ops = {
+    .name = "IPI_EBI_RESUME",
+    .process = process_ipi_ebi_resume,
 };

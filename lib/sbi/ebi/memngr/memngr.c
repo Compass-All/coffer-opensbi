@@ -1,5 +1,6 @@
 #include "mem_tools.h"
 #include "mempool.h"
+#include <sbi/ebi/ipi.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_locks.h>
@@ -412,7 +413,9 @@ compact:
         spin_unlock(&memory_pool_lock);
         return out_of_memory();
     }
+    ipi_send_ebi_suspend();
     page_compaction();
+    ipi_send_ebi_resume();
     // Flush TLB and D-cache
     flush_tlb();
     sbi_debug("flush tlb finished\n");
