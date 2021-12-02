@@ -433,8 +433,8 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 {
     enclave_ctx_t* ectx = &enclaves[eid];
     uint32_t hartid = current_hartid();
-    if (ectx->status != ENC_IDLE || ectx->status != ENC_HALT_BY_SM) {
-        sbi_error("Resume %lx error\n", eid);
+    if (ectx->status != ENC_IDLE && ectx->status != ENC_HALT_BY_SM) {
+        sbi_error("Resume %lx error: status=%d\n", eid, ectx->status);
         // while(1);
         return EBI_ERROR;
     }

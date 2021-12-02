@@ -12,7 +12,9 @@ static void process_ipi_ebi_suspend(struct sbi_scratch* scratch, struct sbi_trap
     enclave_ctx_t* ectx = &enclaves[eid];
     sbi_debug("Hart #%lu received IPI_EBI_SUSPEND\n", hartid);
     if (regs && eid && ectx->status == ENC_RUN) {
+        sbi_debug("SM suspending Enc #%lu\n", eid);
         suspend_enclave(eid, regs);
+        regs->mepc += 4;
         enclave_on_core[hartid] = eid;
         ectx->status = ENC_HALT_BY_SM;
     }
@@ -31,6 +33,7 @@ static void process_ipi_ebi_resume(struct sbi_scratch* scratch, struct sbi_trap_
 
 int ipi_send_ebi_suspend(void)
 {
+    sbi_debug("Hart %u sending IPI_EBI_SUSPEND w/ hmask=%lx\n", current_hartid(), ~(1UL << current_hartid()));
     return sbi_ipi_send_many(~(1UL << current_hartid()), 0, ipi_ebi_suspend_event, NULL);
 }
 
