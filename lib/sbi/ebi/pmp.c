@@ -52,7 +52,7 @@ void pmp_switch(enclave_ctx_t* ectx)
         PMP_SET_IDX(2, MEMORY_POOL_END, PMP_DISABLE, TOR);
     } else {
         for (i = 0; i < PMP_REGION_MAX; ++i) {
-            if (ectx->mem_regions[i].pn) {
+            if (ectx->mem_regions[i].cnt) {
                 sbi_debug("Updating PMP entries for Enc#%lu: pn=%d, cnt=%d\n",
                     ectx->id, ectx->mem_regions[i].pn, ectx->mem_regions[i].cnt);
                 sbi_debug("Addr range: 0x%lx - 0x%lx\n", PN_TO_PA(ectx->mem_regions[i].pn), PN_TO_PA(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt));
