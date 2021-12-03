@@ -47,3 +47,4 @@ libsbi-objs-y += ebi/pmp.o
 libsbi-objs-y += ebi/sm.o
 libsbi-objs-y += ebi/memngr/memngr.o
 libsbi-objs-y += ebi/memngr/mempool.o
+libsbi-objs-y += ebi/modmngr/modmngr.o

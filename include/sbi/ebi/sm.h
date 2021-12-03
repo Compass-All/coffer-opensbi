@@ -6,6 +6,7 @@
 #include "ebi_common.h"
 #include "region.h"
 #include <sbi/sbi_trap.h>
+#include <sbi/riscv_locks.h>
 
 #define PERI_NUM_MAX 128
 
@@ -55,7 +56,8 @@ typedef struct {
 
 	// PMP and secure I/O
 	region_t mem_regions[PMP_REGION_MAX];
-	peri_addr_t peri_list[PERI_NUM_MAX];
+	uint64_t module_list;
+	// peri_addr_t peri_list[PERI_NUM_MAX];
 	uint8_t peri_cnt;
 } enclave_ctx_t;
 
@@ -66,6 +68,7 @@ typedef struct {
 
 extern enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 extern int enclave_on_core[NUM_CORES];
+extern spinlock_t enclave_lock;
 
 extern void init_sm(void);
 extern uintptr_t create_enclave(struct sbi_trap_regs *args);

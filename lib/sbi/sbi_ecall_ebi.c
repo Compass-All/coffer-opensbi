@@ -1,6 +1,7 @@
 #include <ebi_ecall.h>
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/sm.h>
+#include <sbi/ebi/modmngr.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_ecall.h>
@@ -141,6 +142,22 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_PUTS:
         sbi_printf("%s", (char*)regs->a0);
+        break;
+
+	case SBI_EXT_EBI_MODULE_REGISTER:
+		if (eid != 0) {
+			sbi_error("Please register in the host OS\n");
+			ret = SBI_ERR_INVALID_MODULE_REGISTER;
+		}
+		ret = extra_module_register(regs);
+		break;
+    
+    case SBI_EXT_EBI_MODULE_LOOKUP:
+        if (eid == 0) {
+            sbi_error("Please lookup the table inside enclaves\n");
+            ret = SBI_ERR_FAILED;
+        }
+        ret = lookup_module_table(eid, regs);
         break;
 
     default:
