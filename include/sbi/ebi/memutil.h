@@ -1,8 +1,8 @@
 #ifndef EBI_MEMUTIL_H
 #define EBI_MEMUTIL_H
 
-/* This file contains auxillary function definitions for `memory.c'. 
-   *** INTERNAL USE ONLY! ***
+/* This file contains auxillary function definitions for `memory.c'.
+ *** INTERNAL USE ONLY! ***
  */
 
 #include "region.h"
@@ -12,7 +12,7 @@
 // make sure these addresses are section aligned
 #define MEMORY_POOL_START 0x140000000
 #ifdef EBI_DEBUG
-#define MEMORY_POOL_SIZE 0x2000000
+#define MEMORY_POOL_SIZE (200 * PARTITION_SIZE)
 #else
 #define MEMORY_POOL_SIZE 0x30000000
 #endif
