@@ -9,6 +9,7 @@
 #include <sbi/sbi_error.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_version.h>
+#include <driver/driver.h>
 
 extern char _base_start, _base_end;
 extern char _enclave_start, _enclave_end;
@@ -127,17 +128,16 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_MAP_REGISTER:
         sbi_debug("SBI_EXT_EBI_MAP_REGISTER\n");
-        sbi_debug("&pt_root = 0x%lx\n", regs->a0);
-        sbi_debug("&inv_map = 0x%lx\n", regs->a1);
-        sbi_debug("&ENC_VA_PA_OFFSET = 0x%lx\n", regs->a2);
-        if (!(regs->a0 && regs->a1 && regs->a2)) {
+        if (!regs->a0) {
             sbi_error("Invalid ecall, check input\n");
             ret = SBI_ERR_INVALID_PARAM;
             return ret;
         }
-        ectx->pt_root_addr = regs->a0;
-        ectx->inverse_map_addr = regs->a1;
-        ectx->lmap_offset_addr = regs->a2;
+        addr_record_t *record = (addr_record_t *)regs->a0;
+        ectx->pt_root_addr = record->pt_root_addr;
+        ectx->inverse_map_addr = record->inverse_map_addr;
+        ectx->lmap_offset_addr = record->lmap_offset_addr;
+        ectx->module_table_addr = record->module_table_addr;
         break;
 
     case SBI_EXT_EBI_PUTS:
@@ -151,14 +151,6 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		}
 		ret = extra_module_register(regs);
 		break;
-    
-    case SBI_EXT_EBI_MODULE_LOOKUP:
-        if (eid == 0) {
-            sbi_error("Please lookup the table inside enclaves\n");
-            ret = SBI_ERR_FAILED;
-        }
-        ret = lookup_module_table(eid, regs);
-        break;
 
     default:
         sbi_error("Unknown extension ID: %lu\n", funcid);
