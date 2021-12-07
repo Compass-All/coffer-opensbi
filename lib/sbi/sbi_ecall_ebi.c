@@ -1,5 +1,6 @@
 #include <ebi_ecall.h>
 #include <sbi/ebi/memutil.h>
+#include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
 #include <sbi/ebi/modmngr.h>
 #include <sbi/riscv_asm.h>
@@ -25,26 +26,16 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
     struct sbi_trap_info* out_trap)
 {
     int ret = 0;
-    ulong core = csr_read(CSR_MHARTID);
+    ulong core = current_hartid();
     int eid = hartid_to_eid(core);
     enclave_ctx_t* ectx = &enclaves[eid];
     uintptr_t va, pa, n_partitions;
 
-#ifdef EBI_DEBUG
-    uintptr_t linux_satp = csr_read(CSR_SATP); // debug
-#endif
-
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
-        sbi_debug("linux satp = 0x%lx\n", linux_satp);
         sbi_debug("SBI_EXT_EBI_CREATE\n");
-        sbi_debug(
-            "extid = %lu, funcid = 0x%lx, args[0] = 0x%lx, args[1] = 0x%lx, core = %lu\n",
+        sbi_debug("extid = %lu, funcid = 0x%lx, args[0] = 0x%lx, args[1] = 0x%lx, core = %lu\n",
             extid, funcid, regs->a0, regs->a1, core);
-        sbi_debug("_base_start @ %p, _base_end @ %p\n", &_base_start,
-            &_base_end);
-        sbi_debug("_enclave_start @ %p, _enclave_end @ %p\n",
-            &_enclave_start, &_enclave_end);
         ret = create_enclave(regs);
         // sbi_debug("after create_enclave\n");
         // sbi_debug("regs->a1 = %lx\n", regs->a1);
@@ -61,48 +52,28 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         sbi_debug("enter\n");
         enter_enclave(regs);
         sbi_debug("back from enter_enclave\n");
-        sbi_debug("id = %lx, into->pa: 0x%lx\n", regs->a1, regs->a0);
+        // sbi_debug("id = %lu, into->pa: 0x%lx\n", regs->a1, regs->a0);
         break;
 
     case SBI_EXT_EBI_EXIT:
-        sbi_debug("enclave %lx exit\n", regs->a0);
+        sbi_debug("enclave %lu exit\n", regs->a0);
         exit_enclave(regs);
         break;
 
     case SBI_EXT_EBI_SUSPEND:
-        sbi_debug("suspend enclave %x\n", eid);
-        suspend_enclave(eid, regs);
-        // resume_enclave(0, regs);
+        sbi_debug("suspend enclave %u\n", eid);
+        regs->a0 = suspend_enclave(eid, regs);
         break;
 
     case SBI_EXT_EBI_RESUME:
-        sbi_debug("resume enclave %lx\n", regs->a0);
+        sbi_debug("resume enclave %lu\n", regs->a0);
         if (eid != 0) {
             sbi_error("should call resume from Linux\n");
             break;
         }
-        // suspend_enclave(0, regs);
-        // if (resume_enclave(regs->a0, regs) == EBI_ERROR) {
-        // 	resume_enclave(0, regs);
-        // }
-        resume_enclave(eid, regs);
+        // TODO(resume enclave on current core?)
+        resume_enclave(regs->a0, regs);
         break;
-
-    case SBI_EXT_EBI_PERI_INFORM:
-        // inform_peripheral(regs);
-        break;
-
-        // case SBI_EXT_EBI_FETCH:
-        // 	sbi_debug("SBI_EXT_EBI_FETCH\n");
-        // 	uintptr_t drv_to_fetch = regs->a0;
-        // 	drv_fetch(drv_to_fetch);
-        // 	break;
-
-        // case SBI_EXT_EBI_RELEASE:
-        // 	sbi_debug("SBI_EXT_EBI_RELEASE\n");
-        // 	uintptr_t drv_to_release = regs->a1;
-        // 	drv_release(drv_to_release);
-        // 	break;
 
     case SBI_EXT_EBI_MEM_ALLOC:
         sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
@@ -112,14 +83,12 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         // pa should be passed to enclave by regs
         pa = alloc_partitions_for_enclave(ectx, va, n_partitions);
         if (pa) {
+            sbi_debug("pa: 0x%lx\n", pa);
             regs->a1 = pa;
             regs->a2 = PARTITION_SIZE * n_partitions;
+            pmp_update(ectx);
         } else {
             sbi_error("allocation failed\n");
-            // TODO (wtf?), retuern failed
-            //  while (1)
-            //  	;
-            //  exit_enclave(regs);
             regs->a1 = 0;
             regs->a2 = 0;
             ret = SBI_ERR_FAILED;

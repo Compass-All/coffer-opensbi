@@ -1,8 +1,8 @@
 #ifndef EBI_MEMUTIL_H
 #define EBI_MEMUTIL_H
 
-/* This file contains auxillary function definitions for `memory.c'. 
-   *** INTERNAL USE ONLY! ***
+/* This file contains auxillary function definitions for `memory.c'.
+ *** INTERNAL USE ONLY! ***
  */
 
 #include "region.h"
@@ -11,7 +11,11 @@
 
 // make sure these addresses are section aligned
 #define MEMORY_POOL_START 0x140000000
+#ifdef EBI_DEBUG
+#define MEMORY_POOL_SIZE (200 * PARTITION_SIZE)
+#else
 #define MEMORY_POOL_SIZE 0x30000000
+#endif
 #define MEMORY_POOL_END (MEMORY_POOL_SIZE + MEMORY_POOL_START)
 #define MEMORY_POOL_PARTITION_NUM \
     ((MEMORY_POOL_END - MEMORY_POOL_START) >> PARTITION_SHIFT)
@@ -30,7 +34,6 @@ inline bool is_free(int pn)
 
 void free_regions(region_t* rgns, size_t n);
 
-void dump_partition_ownership();
 void init_memory_pool(void);
 uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num);
 void free_partition_for_enclave(int eid);

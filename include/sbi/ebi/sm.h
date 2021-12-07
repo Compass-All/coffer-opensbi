@@ -1,39 +1,42 @@
 #ifndef EBI_ENCLAVE_H
 #define EBI_ENCLAVE_H
 
-#include <util/util.h>
-#include <util/drv.h>
 #include "ebi_common.h"
 #include "region.h"
 #include <sbi/sbi_trap.h>
 #include <sbi/riscv_locks.h>
+#include <util/drv.h>
+#include <util/util.h>
 
 #define PERI_NUM_MAX 128
 
 #define NUM_ENCLAVE 180
-#define NUM_CORES 10
+#define NUM_CORES 8
+
+#define PMP_REGION_MAX 3
 
 #ifndef __ASSEMBLER__
 
 typedef enum {
-	ENC_FREE, // Unused/unloaded
-	ENC_LOAD, // Loaded, but not started
-	ENC_IDLE, // Waiting
-	ENC_RUN	  // Running
+    ENC_FREE, // Unused/unloaded
+    ENC_LOAD, // Loaded, but not started
+    ENC_IDLE, // Waiting
+    ENC_RUN, // Running
+    ENC_HALT_BY_SM
 } enclave_status_t;
 
 typedef struct {
-	uintptr_t satp;
-	uintptr_t mepc;
-	uintptr_t mstatus;
-	// uintptr_t medeleg;
-	// uintptr_t mideleg;
+    uintptr_t satp;
+    uintptr_t mepc;
+    uintptr_t mstatus;
+    // uintptr_t medeleg;
+    // uintptr_t mideleg;
 
-	uintptr_t sstatus;
-	uintptr_t stvec;
-	uintptr_t sscratch;
-	uintptr_t sie;
-	uintptr_t sepc;
+    uintptr_t sstatus;
+    uintptr_t stvec;
+    uintptr_t sscratch;
+    uintptr_t sie;
+    uintptr_t sepc;
 } csr_ctx_t;
 
 typedef struct {
@@ -62,8 +65,8 @@ typedef struct {
 } enclave_ctx_t;
 
 typedef struct {
-	csr_ctx_t ctx_csr;
-	uintptr_t usr_ctx[CTX_INDEX_MAX];
+    csr_ctx_t ctx_csr;
+    uintptr_t usr_ctx[CTX_INDEX_MAX];
 } hostos_ctx_t;
 
 extern enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
