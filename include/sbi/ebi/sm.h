@@ -56,7 +56,7 @@ typedef struct {
 
 	// PMP and secure I/O
 	region_t mem_regions[PMP_REGION_MAX];
-	uint64_t module_list;
+	uintptr_t module_table_addr;
 	// peri_addr_t peri_list[PERI_NUM_MAX];
 	uint8_t peri_cnt;
 } enclave_ctx_t;
@@ -76,6 +76,7 @@ extern uintptr_t enter_enclave(struct sbi_trap_regs *args);
 extern uintptr_t exit_enclave(struct sbi_trap_regs *regs);
 extern uintptr_t suspend_enclave(uintptr_t id, struct sbi_trap_regs *regs);
 extern uintptr_t resume_enclave(uintptr_t id, struct sbi_trap_regs *regs);
+enclave_status_t get_enclave_status(uint64_t eid);
 // enclave_ctx_t *eid_to_context(uintptr_t eid);
 // int enclave_num();
 // int check_alive(uintptr_t eid);

@@ -48,6 +48,12 @@ uintptr_t get_pa(pte_t *root, uintptr_t va)
 }
 #endif // EBI_DEBUG
 
+enclave_status_t get_enclave_status(uint64_t eid)
+{
+	enclave_ctx_t *ectx = &enclaves[eid];
+	return ectx->status;
+}
+
 //TODO(Mingde) ask you to rewrite it
 static void init_enclave_context(enclave_ctx_t *ectx)
 {
