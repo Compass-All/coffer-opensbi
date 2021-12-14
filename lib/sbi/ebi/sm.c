@@ -177,6 +177,8 @@ int init_sm(void)
         enclaves[i].status = ENC_FREE;
     SPIN_LOCK_INIT(&enclave_lock);
     SPIN_LOCK_INIT(&core_lock);
+    SPIN_LOCK_INIT(&share_module_lock);
+    SPIN_LOCK_INIT(&nonshare_module_lock);
 
     init_memory_pool();
 
