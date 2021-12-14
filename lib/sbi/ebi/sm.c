@@ -9,6 +9,7 @@
 #include <sbi/sbi_ecall.h>
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
+#include <sbi/ebi/mod_table.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 

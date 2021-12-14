@@ -50,3 +50,4 @@ libsbi-objs-y += ebi/memngr/memngr.o
 libsbi-objs-y += ebi/memngr/mempool.o
 libsbi-objs-y += ebi/modmngr/modmngr.o
 libsbi-objs-y += ebi/modmngr/mod_table.o
+libsbi-objs-y += ebi/modmngr/md2.o

@@ -1,4 +1,4 @@
-#include "md2.h"
+#include <sbi/ebi/md2.h> 
 #include <sbi/sbi_string.h>
 
 static const uint8_t S[256] = {

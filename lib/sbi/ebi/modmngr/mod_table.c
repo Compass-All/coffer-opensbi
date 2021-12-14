@@ -13,11 +13,6 @@ static share_module_info_t share_module_table[NUM_SHARE_EXTRA_MODULES];
 
 spinlock_t share_module_lock, nonshare_module_lock;
 
-inline int is_share_module(uint32_t mod_id)
-{
-	return (mod_id >= MOD_SHARE_START);
-}
-
 int nonshare_module_already_occupied(uint32_t mod_id)
 {
 	return (nonshare_module_table[mod_id].owner >= 0);
@@ -67,7 +62,7 @@ int set_share_module_owner(uint32_t mod_id, int owner, int operation)
 	return 0;
 }
 
-inline void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
+void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
 	uintptr_t start_addr, uintptr_t size)
 {
 	// dummy module version
