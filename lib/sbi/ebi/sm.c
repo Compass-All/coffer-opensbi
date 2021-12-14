@@ -10,6 +10,7 @@
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
 #include <sbi/ebi/mod_table.h>
+#include <sbi/ebi/modmngr.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 
@@ -198,6 +199,8 @@ int init_sm(void)
         return rc;
     }
     ipi_ebi_resume_event = rc;
+
+    extra_module_init();
 
     sbi_debug("enclaves init successfully!\n");
     return 0;
