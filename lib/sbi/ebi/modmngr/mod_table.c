@@ -7,23 +7,45 @@
 #include <sbi/ebi/sm.h>
 #include <driver/driver.h>
 #include <sbi/ebi/mod_table.h>
+#include <sbi/ebi/md2.h>
 
 static nonshare_module_info_t nonshare_module_table[NUM_NONSHARE_EXTRA_MODULES];
 static share_module_info_t share_module_table[NUM_SHARE_EXTRA_MODULES];
 
 spinlock_t share_module_lock, nonshare_module_lock;
 
+__attribute__((section("rodata"))) uint8_t
+nonshare_module_hash[NUM_NONSHARE_EXTRA_MODULES][MD2_BLOCK_SIZE] = {
+	{0xad, 0xb0, 0x72, 0xee, 0xb4, 0x9b, 0x89, 0xc2,
+	 0xfd, 0x3e, 0x65, 0x83, 0x6d, 0xa0, 0x92, 0x97}
+};
+// __attribute__((section("rodata"))) uint8_t
+// share_module_hash[NUM_SHARE_EXTRA_MODULES][MD2_BLOCK_SIZE] = "aabbccdd";
+
 int nonshare_module_already_occupied(uint32_t mod_id)
 {
-	return (nonshare_module_table[mod_id].owner >= 0);
+	return (nonshare_module_table[nonshare_mod_id_index(mod_id)].owner >= 0);
+}
+
+void set_module_md2_hash(uint32_t mod_id, uint8_t *hash)
+{
+	if (is_share_module(mod_id)) {
+		spin_lock(&share_module_lock);
+		share_module_table[share_mod_id_index(mod_id)].hash = hash;
+		spin_unlock(&share_module_lock);
+	} else {
+		spin_lock(&nonshare_module_lock);
+		nonshare_module_table[nonshare_mod_id_index(mod_id)].hash = hash;
+		spin_unlock(&nonshare_module_lock);
+	}
 }
 
 uint8_t *get_module_md2_hash(uint32_t mod_id)
 {
 	if (is_share_module(mod_id)) {
-		return share_module_table[MOD_SHARE_START + mod_id].hash;
+		return share_module_table[share_mod_id_index(mod_id)].hash;
 	} else {
-		return nonshare_module_table[mod_id].hash;
+		return nonshare_module_table[nonshare_mod_id_index(mod_id)].hash;
 	}
 }
 
@@ -40,7 +62,7 @@ int set_nonshare_module_owner(uint32_t mod_id, int owner)
 	}
 
 	spin_lock(&nonshare_module_lock);
-	nonshare_module_table[mod_id].owner = owner;
+	nonshare_module_table[nonshare_mod_id_index(mod_id)].owner = owner;
 	spin_unlock(&nonshare_module_lock);
 
 	return 0;
@@ -56,18 +78,9 @@ int set_share_module_owner(uint32_t mod_id, int owner, int operation)
 	}
 
 	spin_lock(&share_module_lock);
-	share_module_table[MOD_SHARE_START + mod_id].owned_by[owner] = operation ? 1 : 0;
+	share_module_table[share_mod_id_index(mod_id)].owned_by[owner]
+		= operation ? 1 : 0;
 	spin_unlock(&share_module_lock);
 
 	return 0;
-}
-
-void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
-	uintptr_t start_addr, uintptr_t size)
-{
-	// dummy module version
-	extra_module_t *emod = &table[cnt];
-	emod->id = 1;
-	emod->start_addr = start_addr;
-	emod->size = size;
 }

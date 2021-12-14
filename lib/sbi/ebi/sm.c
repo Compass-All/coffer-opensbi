@@ -336,20 +336,20 @@ inline uintptr_t enter_enclave(struct sbi_trap_regs* regs)
 {
     // TODO(to check if eid is regs->a1)
 #ifdef EBI_DEBUG
-    int i;
-    uintptr_t* pt_root_addr = (uintptr_t*)enclaves[regs->a0].pt_root_addr;
-    uintptr_t pt_root = *pt_root_addr;
-    sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n", pt_root_addr, pt_root);
-    sbi_debug("enclave memory layout: (pn, va):\n ");
-    for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
-        if (memory_pool[i].owner == regs->a0) {
-            sbi_printf("(%d, 0x%lx) ", i, memory_pool[i].va);
-            sbi_printf("pa from page table: 0x%lx\n", get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
-        }
-    }
-    sbi_printf("\n");
+    // int i;
+    // uintptr_t* pt_root_addr = (uintptr_t*)enclaves[regs->a0].pt_root_addr;
+    // uintptr_t pt_root = *pt_root_addr;
+    // sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n", pt_root_addr, pt_root);
+    // sbi_debug("enclave memory layout: (pn, va):\n ");
+    // for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
+    //     if (memory_pool[i].owner == regs->a0) {
+    //         sbi_printf("(%d, 0x%lx) ", i, memory_pool[i].va);
+    //         sbi_printf("pa from page table: 0x%lx\n", get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
+    //     }
+    // }
+    // sbi_printf("\n");
+    // sbi_debug("enter_enclave: regs->a0 (id)= %lu, mepc=0x%lx [0x%lx] \n", regs->a0, enclaves[regs->a0].ctx_csr.mepc, get_pa((pte_t*)pt_root, enclaves[regs->a0].ctx_csr.mepc));
 #endif
-    sbi_debug("enter_enclave: regs->a0 (id)= %lu, mepc=0x%lx [0x%lx] \n", regs->a0, enclaves[regs->a0].ctx_csr.mepc, get_pa((pte_t*)pt_root, enclaves[regs->a0].ctx_csr.mepc));
     return resume_enclave(regs->a0, regs);
 }
 

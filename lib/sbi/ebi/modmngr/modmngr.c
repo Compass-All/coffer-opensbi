@@ -13,19 +13,40 @@
 static int attest_module(uint32_t mod_id, void* mod_start, size_t mod_size)
 {
     uint8_t md2hash[MD2_BLOCK_SIZE];
-    int i;
 	uint8_t *hash;
 
     md2(mod_start, mod_size, md2hash);
-    sbi_debug("MD2:\n");
-    for (i = 0; i < MD2_BLOCK_SIZE; ++i) {
-        sbi_debug("%x\n", md2hash[i]);
-    }
-
 	hash = get_module_md2_hash(mod_id);
 
-	return sbi_strncmp((char *)md2hash, (char *)hash, mod_size);
+	return sbi_strncmp((char *)md2hash, (char *)hash, MD2_BLOCK_SIZE - 1);
 }
+
+void extra_module_init()
+{
+	for (int i = 0; i < NUM_NONSHARE_EXTRA_MODULES; i++) {
+		set_nonshare_module_owner(i, -1);
+		set_module_md2_hash(i, (uint8_t *)&nonshare_module_hash[i]);
+	}
+
+	// for (int i = MOD_SHARE_START;
+	// 	i < MOD_SHARE_START + NUM_SHARE_EXTRA_MODULES; i++) {
+	// 	// global boolean value default to faluse
+	// 	// so no need to set owned_by value
+	// 	set_module_md2_hash(i, &share_module_hash[nonshare_mod_id_index(i)];)
+	// }
+}
+
+static void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
+	uint32_t mod_id, uint8_t is_sharable, uintptr_t start_addr, uintptr_t size)
+{
+	// dummy module version
+	extra_module_t *emod = &table[cnt];
+	emod->id = mod_id;
+	emod->is_sharable = is_sharable;
+	emod->start_addr = start_addr;
+	emod->size = size;
+}
+
 
 /**
  * 
@@ -97,7 +118,7 @@ int extra_module_register(struct sbi_trap_regs* regs)
 
 	// update S mode module table
 	update_enclave_module_table(ectx->module_cnt, (extra_module_t *)mod_table_addr,
-		alloc_part_addr, size);
+		mod_id, is_share_module(mod_id), alloc_part_addr, size);
 
 	spin_lock(&enclave_lock);
 	ectx->module_cnt++;
