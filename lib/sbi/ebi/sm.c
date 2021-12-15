@@ -11,8 +11,10 @@
 #include <sbi/sbi_string.h>
 #include <sbi/ebi/mod_table.h>
 #include <sbi/ebi/modmngr.h>
+#include <sbi/sbi_unpriv.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
+#define USR_ARG_SIZE 0x400UL
 
 enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 hostos_ctx_t hostos_ctx[SBI_HARTMASK_MAX_BITS];
@@ -108,6 +110,43 @@ static void restore_umode_context(uintptr_t* usr_ctx,
     struct sbi_trap_regs* regs)
 {
     sbi_memcpy(regs, usr_ctx, EAPP_CTX_SIZE);
+}
+
+static void load_usr_args(enclave_ctx_t* ectx, uintptr_t argc, uintptr_t* host_argv)
+{
+    static unsigned char args_buf[USR_ARG_SIZE];
+    struct sbi_trap_info _;
+    uintptr_t* tmp_argv = (uintptr_t*)args_buf;
+    unsigned char* pos = (unsigned char*)(tmp_argv + argc + 1);
+    unsigned char* usr_arg;
+    uintptr_t i, usr_sp = ectx->usr_ctx[CTX_INDEX_a3], usr_sp_pa = ectx->usr_ctx[CTX_INDEX_a4];
+    size_t arg_len;
+
+    for (i = 0; i < argc; ++i) {
+        tmp_argv[i] = pos - args_buf;
+        sbi_debug("args_buf[%lu] = %p\n", i, (void*)tmp_argv[i]);
+        usr_arg = (unsigned char*)sbi_load_ulong(host_argv + i, &_);
+        do {
+            *pos = sbi_load_u8(usr_arg, &_);
+            ++pos;
+            ++usr_arg;
+        } while (*(pos - 1) != '\0');
+    }
+    tmp_argv[argc] = 0;
+
+    arg_len = pos - args_buf;
+    usr_sp -= arg_len;
+    usr_sp_pa -= arg_len;
+    args_buf[arg_len] = '\0';
+    sbi_debug("usr_sp = %p\n", (void*)usr_sp);
+    for (i = 0; i < argc; ++i) {
+        tmp_argv[i] += usr_sp;
+        sbi_debug("args_buf[%lu] = %p\n", i, (void*)tmp_argv[i]);
+    }
+    sbi_memcpy((void*)usr_sp_pa, args_buf, arg_len + 1);
+    ectx->usr_ctx[CTX_INDEX_a0] = argc;
+    ectx->usr_ctx[CTX_INDEX_a1] = usr_sp; // va to argv
+    ectx->usr_ctx[CTX_INDEX_a3] = usr_sp;
 }
 
 // static void enclave_mem_free(enclave_ctx_t* ectx)
@@ -335,22 +374,15 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
 inline uintptr_t enter_enclave(struct sbi_trap_regs* regs)
 {
     // TODO(to check if eid is regs->a1)
-#ifdef EBI_DEBUG
-    // int i;
-    // uintptr_t* pt_root_addr = (uintptr_t*)enclaves[regs->a0].pt_root_addr;
-    // uintptr_t pt_root = *pt_root_addr;
-    // sbi_debug("pt_root_addr: %p, pt_root: 0x%lx\n", pt_root_addr, pt_root);
-    // sbi_debug("enclave memory layout: (pn, va):\n ");
-    // for (i = 0; i < MEMORY_POOL_PARTITION_NUM; i++) {
-    //     if (memory_pool[i].owner == regs->a0) {
-    //         sbi_printf("(%d, 0x%lx) ", i, memory_pool[i].va);
-    //         sbi_printf("pa from page table: 0x%lx\n", get_pa(((pte_t*)(pt_root)), memory_pool[i].va));
-    //     }
-    // }
-    // sbi_printf("\n");
+    uintptr_t eid = regs->a0;
+    uintptr_t argc = regs->a1, argv = regs->a2;
+    sbi_debug("argc=%lu, argv=%p\n", argc, (void*)argv);
+    enclave_ctx_t* ectx = &enclaves[eid];
     // sbi_debug("enter_enclave: regs->a0 (id)= %lu, mepc=0x%lx [0x%lx] \n", regs->a0, enclaves[regs->a0].ctx_csr.mepc, get_pa((pte_t*)pt_root, enclaves[regs->a0].ctx_csr.mepc));
-#endif
-    return resume_enclave(regs->a0, regs);
+    load_usr_args(ectx, argc, (uintptr_t*)argv);
+    resume_enclave(regs->a0, regs);
+    sbi_debug("a0 = %lu\n", eid);
+    return eid;
 }
 
 uintptr_t exit_enclave(struct sbi_trap_regs* regs)
