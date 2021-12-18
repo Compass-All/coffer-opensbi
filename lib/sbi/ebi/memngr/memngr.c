@@ -288,10 +288,6 @@ static void page_compaction()
     sbi_debug("[M mode section_compaction]\n");
     // sbi_error("PAGE COMPACTION NOT IMPLEMENTED YET");
 
-#ifdef EBI_EVAL
-    // dump_utilization_rate();
-#endif
-
     for (i = 1; i < MEMORY_POOL_PARTITION_NUM; i++) {
         if (memory_pool[i].owner == memory_pool[i - 1].owner) {
             continue;
@@ -412,6 +408,12 @@ compact:
     if (tried_flag) {
         spin_unlock(&memory_pool_lock);
         return out_of_memory();
+    }
+    // Wait for initializing enclaves
+    if (ectx->status == ENC_LOAD) {
+        while (atomic_read(&num_initializing) != 1) { }
+    } else {
+        while (atomic_read(&num_initializing) != 0) { }
     }
     ipi_send_ebi_suspend();
     page_compaction();

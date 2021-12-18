@@ -3,6 +3,7 @@
 
 #include "ebi_common.h"
 #include "region.h"
+#include <sbi/riscv_atomic.h>
 #include <sbi/sbi_trap.h>
 #include <util/drv.h>
 #include <util/util.h>
@@ -60,6 +61,10 @@ typedef struct {
     region_t mem_regions[PMP_REGION_MAX];
     peri_addr_t peri_list[PERI_NUM_MAX];
     uint8_t peri_cnt;
+
+#ifdef COFFER_EVAL
+    uintptr_t eval_cycles[5];
+#endif
 } enclave_ctx_t;
 
 typedef struct {
@@ -69,6 +74,7 @@ typedef struct {
 
 extern enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 extern int enclave_on_core[NUM_CORES];
+extern atomic_t num_initializing;
 
 extern int init_sm(void);
 extern uintptr_t create_enclave(struct sbi_trap_regs* args);
@@ -79,11 +85,6 @@ extern uintptr_t resume_enclave(uintptr_t id, struct sbi_trap_regs* regs);
 // enclave_ctx_t *eid_to_context(uintptr_t eid);
 // int enclave_num();
 // int check_alive(uintptr_t eid);
-
-// driver manager
-// extern drv_addr_t *drv_addr_list;
-// uintptr_t copy_drv_with_list(uintptr_t *dst_addr, uintptr_t drv_mask);
-// void inform_peripheral(struct sbi_trap_regs *regs);
 
 #endif // __ASSEMBLER__
 

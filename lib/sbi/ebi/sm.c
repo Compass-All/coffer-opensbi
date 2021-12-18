@@ -17,6 +17,7 @@
 enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 hostos_ctx_t hostos_ctx[SBI_HARTMASK_MAX_BITS];
 int enclave_on_core[NUM_CORES];
+atomic_t num_initializing;
 spinlock_t enclave_lock, core_lock;
 
 extern char _base_start, _base_end;
@@ -122,6 +123,7 @@ static void load_usr_args(enclave_ctx_t* ectx, uintptr_t argc, uintptr_t* host_a
             ++pos;
             ++usr_arg;
         } while (*(pos - 1) != '\0');
+        pos = (unsigned char*)ROUNDUP((uintptr_t)pos, 8);
     }
     tmp_argv[argc] = 0;
 
@@ -228,6 +230,8 @@ int init_sm(void)
     }
     ipi_ebi_resume_event = rc;
 
+    ATOMIC_INIT(&num_initializing, 0);
+
     sbi_debug("enclaves init successfully!\n");
     return 0;
 }
@@ -237,21 +241,15 @@ int init_sm(void)
  *
  *                     -----------------  HIGH ADDR
  *                     ^ < user payload >
- *                     | EUSR_MEM_SIZE
+ *                     | ectx->eapp_size
  *                     v
- * ectx->eapp_start => -----------------
- *                     ^ < driver list >
- *                     | `drv_size' == DRV_MAX * sizeof(drv_addr_t)
- *                     v
- * ectx->drv_list ===> -----------------
- *                     ^ < drivers (optional) >
- *                     |
- *                     v
- *                     -----------------
+ * ectx->eapp_start => -----------------  LOW ADDR
+ *                     /////////////////
+ *                     -----------------  HIGH ADDR
  *                     ^ < base module >
  *                     | PAGE_UP(&_base_end - &_base_start)
  *                     v
- * ectx->pa_start ===> -----------------  LOW ADDR
+ * ectx->start_pa ===> -----------------  LOW ADDR
  *
  */
 uintptr_t create_enclave(struct sbi_trap_regs* regs)
@@ -261,12 +259,16 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     enclave_ctx_t* ectx = NULL;
     uintptr_t enclave_id = 0;
     uint32_t hart_id = current_hartid();
+#ifdef COFFER_EVAL
+    uintptr_t start_cycle = csr_read(cycle);
+#endif
 
     // uintptr_t pa_start;
+    atomic_add_return(&num_initializing, 1);
 
     uintptr_t base_start_addr, base_end_addr;
     uintptr_t enclave_base_addr;
-    size_t base_size; //, drv_size;
+    size_t base_size;
 
     // Check payload size
     sbi_debug("User payload @0x%lx\n", payload_addr);
@@ -274,87 +276,51 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     base_start_addr = (uintptr_t)&_base_start;
     base_end_addr = (uintptr_t)&_base_end;
     base_size = base_end_addr - base_start_addr;
-
     if ((enclave_id = init_enclave(PARTITION_UP(base_size) + PARTITION_UP(payload_size))) == EBI_ERROR) {
+        atomic_sub_return(&num_initializing, 1);
         return regs->a0 = EBI_ERROR;
     }
     ectx = &enclaves[enclave_id];
+#ifdef COFFER_EVAL
+    ectx->eval_cycles[0] = start_cycle;
+#endif
 
-    // Copy base moudles (M^3)
+    // Copy base module
     enclave_base_addr = ectx->start_pa;
-    sbi_memcpy((void*)enclave_base_addr, (void*)base_start_addr,
-        base_size);
+    sbi_memcpy((void*)enclave_base_addr, (void*)base_start_addr, base_size);
     ectx->eapp_start = ectx->start_pa + PARTITION_UP(base_size);
-    // Copy drivers
-    // TODO(how to integrate with drivers?)
-    // NOTE: remember to update extx->eapp_start
 
-    // Copy payload,
+    // Copy payload
     if (copy_from_user(ectx->eapp_start, payload_addr, payload_size)) {
+        atomic_sub_return(&num_initializing, 1);
         return regs->a0 = EBI_ERROR;
     }
     ectx->eapp_size = payload_size;
 
-    if (ectx->status != ENC_LOAD) {
-        sbi_error("init page failed,  eid = %lx\n", enclave_id);
-        // sbi_error("ectx->status = %d, HOSTOS_CTX->status = %d\n",
-        // 	  ectx->status, HOSTOS_CTX->status);
-        return regs->a0 = EBI_ERROR;
-    }
-
-    ectx->ctx_csr.mepc = ectx->start_pa;
-    sbi_debug("Entering enclave #0x%lx\n", enclave_id);
+    // Enter base module for memory setup
+    sbi_debug("Setting up memory for enclave #0x%lx\n", enclave_id);
     sbi_debug("start_pa: %lx, eapp_start: %lx, regions[0]={pn:%d, cnt:%d}\n", ectx->start_pa, ectx->eapp_start, ectx->mem_regions[0].pn, ectx->mem_regions[0].cnt);
-
-    // Copy user parameters
-    // memcpy_from_user(ectx->user_param, regs->a2, regs->a1);
-    // sbi_debug("mepc=0x%lx\n", mepc);
-
-    // TODO(Configure PMP, save context)
+    ectx->ctx_csr.mepc = ectx->start_pa;
     pmp_switch(ectx);
     save_umode_context(HOSTOS_CTX->usr_ctx, regs);
     save_csr_context(&HOSTOS_CTX->ctx_csr, regs);
     restore_csr_context(&ectx->ctx_csr, regs);
     flush_tlb();
 
-    // sbi_debug(">>> host ctx:\n");
-    // dump_csr_context(HOSTOS_CTX);
-    // sbi_debug(">>> enclave ctx:\n");
-    // dump_csr_context(ectx);
-
-    // #ifdef EBI_DEBUG
-    // 	uintptr_t mepc_pa =
-    // 		get_pa((pte_t *)((HOSTOS_CTX->ns_satp & 0xFFFFFFFFFFF) << 12),
-    // 		       HOSTOS_CTX->ns_mepc);
-    // 	sbi_debug("MEPC: va=%lx, pa=%lx\n", HOSTOS_CTX->ns_mepc, mepc_pa);
-    // 	debug_memdump(mepc_pa, 32);
-    // #endif
-
     // Assign the enclave to a core
-    // spin_lock(&core_lock);
     enclave_on_core[hart_id] = enclave_id;
-    // spin_unlock(&core_lock);
-
-    base_start_addr = (uintptr_t)&_base_start;
-    base_end_addr = (uintptr_t)&_base_end;
-    base_size = base_end_addr - base_start_addr;
 
     // Initialize parameters for:
-    // init_mem(_, id, mem_start, usr_size, drv_list, argc, argv)
-    regs->a5 = regs->a1; // a5: argc
-    regs->a6 = regs->a2; // a6: argv
-    regs->a0 = ectx->start_pa;
-    regs->a1 = enclave_id; // a1: id
-    regs->a2 = ectx->eapp_start; // a2: mem_start
-    regs->a3 = ectx->eapp_size; // a3: usr_size
-    regs->a4 = ectx->start_pa + PAGE_UP(base_size); // a4: drv_list, TODO(currently is NULL)
-    // argc and argv may be unused
+    // init_mem(id, base_pa_start, base_size, payload_pa_start, payload_size)
+    regs->a0 = enclave_id; // a0: id
+    regs->a1 = ectx->start_pa; // a1: base_pa_start
+    regs->a2 = PAGE_UP(base_size); // a2: base_size
+    regs->a3 = ectx->eapp_start; // a3: payload_pa_start
+    regs->a4 = ectx->eapp_size; // a4: payload_size
 
     // Switch runtime status
-    spin_lock(&enclave_lock);
-    // HOSTOS_CTX->status = ENC_IDLE;
     ectx->status = ENC_RUN;
-    spin_unlock(&enclave_lock);
+    atomic_sub_return(&num_initializing, 1);
     return enclave_id;
 }
 
@@ -391,8 +357,9 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     uintptr_t id = regs->a0;
     uintptr_t ret_val = regs->a1;
     uint32_t hart_id = current_hartid();
-    spin_lock(&enclave_lock);
-    // TODO(deep copy )
+#ifdef COFFER_EVAL
+    enclaves[id].eval_cycles[3] = csr_read(cycle);
+#endif
     //  enclave_ctx_t* ectx = &enclaves[id];
     region_t regions_to_free[PMP_REGION_MAX];
     sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions,
@@ -407,7 +374,7 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     // HOSTOS_CTX->status  = ENC_RUN;
     spin_unlock(&enclave_lock);
 
-    sbi_debug("Exiting encalve #0x%lx\n", id);
+    sbi_debug("Exiting enclave #0x%lx\n", id);
 
     // Free encalve memory, clean registers
     // enclave_mem_free(regions_to_free); // change implementation
@@ -442,6 +409,13 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
 
     // Set return value, switch runtime status
     regs->a0 = ret_val;
+#ifdef COFFER_EVAL
+    enclaves[id].eval_cycles[4] = csr_read(cycle);
+    sbi_printf("%lu %lu %lu %lu %lu\n",
+        enclaves[id].eval_cycles[0], enclaves[id].eval_cycles[1],
+        enclaves[id].eval_cycles[2], enclaves[id].eval_cycles[3],
+        enclaves[id].eval_cycles[4]);
+#endif
 
     return EBI_OK;
 }
@@ -472,6 +446,11 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
     // regs->a0 = eid;
 
     flush_tlb();
+#ifdef COFFER_EVAL
+    if (!ectx->eval_cycles[1]) {
+        ectx->eval_cycles[1] = csr_read(cycle);
+    }
+#endif
     return eid;
 }
 
@@ -479,6 +458,11 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 {
     enclave_ctx_t* ectx = &enclaves[eid];
     uint32_t hartid = current_hartid();
+#ifdef COFFER_EVAL
+    if (!ectx->eval_cycles[2]) {
+        ectx->eval_cycles[2] = csr_read(cycle);
+    }
+#endif
     if (ectx->status != ENC_IDLE && ectx->status != ENC_HALT_BY_SM) {
         sbi_error("Resume %lx error: status=%d\n", eid, ectx->status);
         // while(1);

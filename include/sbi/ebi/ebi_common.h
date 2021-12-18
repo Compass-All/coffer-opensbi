@@ -1,26 +1,25 @@
 #pragma once
 
-#include <util/util.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_hart.h>
+#include <util/util.h>
 
-#define EBI_DEBUG
-#define EBI_EVAL
+// #define EBI_DEBUG
 
 #ifdef EBI_DEBUG
 #define sbi_debug(fmt, ...) sbi_printf("[%s] " fmt, __func__, ##__VA_ARGS__)
 #else
 #define sbi_debug(fmt, ...)
 #endif
-#define sbi_error(fmt, ...)                                         \
-	sbi_printf("\033[1;41m[%s ERROR] " fmt "\033[0m", __func__, \
-		   ##__VA_ARGS__)
-#define sbi_fatal(fmt, ...)                                                 \
-	do {                                                                \
-		sbi_printf("\033[0;41m[%s FATAL] " fmt "\033[0m", __func__, \
-			   ##__VA_ARGS__);                                  \
-		sbi_hart_hang();                                            \
-	} while (0)
+#define sbi_error(fmt, ...)                                     \
+    sbi_printf("\033[1;41m[%s ERROR] " fmt "\033[0m", __func__, \
+        ##__VA_ARGS__)
+#define sbi_fatal(fmt, ...)                                         \
+    do {                                                            \
+        sbi_printf("\033[0;41m[%s FATAL] " fmt "\033[0m", __func__, \
+            ##__VA_ARGS__);                                         \
+        sbi_hart_hang();                                            \
+    } while (0)
 
 #define EBI_OK 0
 #define EBI_ERROR -1
