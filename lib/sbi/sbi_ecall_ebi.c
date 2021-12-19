@@ -101,11 +101,13 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         if (!(regs->a0 && regs->a1 && regs->a2)) {
             sbi_error("Invalid ecall, check input\n");
             ret = SBI_ERR_INVALID_PARAM;
-            return ret;
+            atomic_sub_return(&num_initializing, 1);
+            break;
         }
         ectx->pt_root_addr = regs->a0;
         ectx->inverse_map_addr = regs->a1;
         ectx->lmap_offset_addr = regs->a2;
+        atomic_sub_return(&num_initializing, 1);
         break;
 
     case SBI_EXT_EBI_PUTS:

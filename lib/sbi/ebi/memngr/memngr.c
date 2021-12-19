@@ -286,7 +286,6 @@ static void page_compaction()
 #endif
 
     sbi_debug("[M mode section_compaction]\n");
-    // sbi_error("PAGE COMPACTION NOT IMPLEMENTED YET");
 
     for (i = 1; i < MEMORY_POOL_PARTITION_NUM; i++) {
         if (memory_pool[i].owner == memory_pool[i - 1].owner) {

@@ -320,7 +320,6 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
 
     // Switch runtime status
     ectx->status = ENC_RUN;
-    atomic_sub_return(&num_initializing, 1);
     return enclave_id;
 }
 
@@ -426,7 +425,7 @@ uintptr_t suspend_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 {
     enclave_ctx_t* ectx = &enclaves[eid];
     uint32_t hartid = current_hartid();
-    sbi_debug("suspend enclave: %ld, mepc=0x%lx, satp=0x%lx\n", eid, regs->mepc, csr_read(satp));
+    sbi_debug("suspend enclave: %lu, mepc=0x%lx, satp=0x%lx\n", eid, regs->mepc, csr_read(satp));
     if (ectx->status != ENC_RUN) {
         sbi_error("Suspend error\n");
         return EBI_ERROR;
