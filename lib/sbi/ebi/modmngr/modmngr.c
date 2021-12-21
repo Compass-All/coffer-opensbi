@@ -117,8 +117,9 @@ int extra_module_register(struct sbi_trap_regs* regs)
 	}
 
 	// update S mode module table
-	update_enclave_module_table(ectx->module_cnt, (extra_module_t *)mod_table_addr,
-		mod_id, is_share_module(mod_id), alloc_part_addr, size);
+	update_enclave_module_table(ectx->module_cnt,
+		(extra_module_t *)mod_table_addr, mod_id,
+		is_share_module(mod_id), alloc_part_addr, size);
 
 	spin_lock(&enclave_lock);
 	ectx->module_cnt++;
