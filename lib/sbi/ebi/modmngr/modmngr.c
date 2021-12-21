@@ -112,7 +112,7 @@ int extra_module_register(struct sbi_trap_regs* regs)
 	if (attest_module(mod_id, (void *)alloc_part_addr, size)) {
 		sbi_error("Attestation failed\n");
 		// TODO: free allocated module memory here
-
+		// kill the enclave
 		return SBI_ERR_MODULE_ATTEST_FAILED;
 	}
 

@@ -120,6 +120,9 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		}
 		ret = extra_module_register(regs);
 		break;
+    
+    case 499:
+        break;
 
     default:
         sbi_error("Unknown extension ID: %lu\n", funcid);
