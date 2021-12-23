@@ -26,6 +26,7 @@ void extra_module_init()
 	for (int i = 0; i < NUM_NONSHARE_EXTRA_MODULES; i++) {
 		set_nonshare_module_owner(i, -1);
 		set_module_md2_hash(i, (uint8_t *)&nonshare_module_hash[i]);
+		set_module_peripheral(i, (peripheral_t *)&nonshare_module_peri_region[i]);
 	}
 
 	// for (int i = MOD_SHARE_START;
@@ -45,6 +46,8 @@ static void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
 	emod->is_sharable = is_sharable;
 	emod->start_addr = start_addr;
 	emod->size = size;
+
+	emod->peripheral = get_module_peripheral(mod_id);
 }
 
 
