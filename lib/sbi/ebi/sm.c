@@ -12,7 +12,7 @@
 #include <sbi/sbi_unpriv.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
-#define USR_ARG_SIZE 0x400UL
+#define USR_ARG_SIZE EPAGE_SIZE
 
 enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 hostos_ctx_t hostos_ctx[SBI_HARTMASK_MAX_BITS];
@@ -111,12 +111,11 @@ static void load_usr_args(enclave_ctx_t* ectx, uintptr_t argc, uintptr_t* host_a
     uintptr_t* tmp_argv = (uintptr_t*)args_buf;
     unsigned char* pos = (unsigned char*)(tmp_argv + argc + 1);
     unsigned char* usr_arg;
-    uintptr_t i, usr_sp = ectx->usr_ctx[CTX_INDEX_a3], usr_sp_pa = ectx->usr_ctx[CTX_INDEX_a4];
+    uintptr_t i, usr_sp = ectx->usr_ctx[CTX_INDEX_a3], usr_sp_pa = ectx->usr_ctx[CTX_INDEX_a5];
     size_t arg_len;
 
     for (i = 0; i < argc; ++i) {
         tmp_argv[i] = pos - args_buf;
-        sbi_debug("args_buf[%lu] = %p\n", i, (void*)tmp_argv[i]);
         usr_arg = (unsigned char*)sbi_load_ulong(host_argv + i, &_);
         do {
             *pos = sbi_load_u8(usr_arg, &_);
@@ -131,10 +130,8 @@ static void load_usr_args(enclave_ctx_t* ectx, uintptr_t argc, uintptr_t* host_a
     usr_sp -= arg_len;
     usr_sp_pa -= arg_len;
     args_buf[arg_len] = '\0';
-    sbi_debug("usr_sp = %p\n", (void*)usr_sp);
     for (i = 0; i < argc; ++i) {
         tmp_argv[i] += usr_sp;
-        sbi_debug("args_buf[%lu] = %p\n", i, (void*)tmp_argv[i]);
     }
     sbi_memcpy((void*)usr_sp_pa, args_buf, arg_len + 1);
     ectx->usr_ctx[CTX_INDEX_a0] = argc;
