@@ -51,7 +51,7 @@ typedef struct {
     uintptr_t eapp_param;
     uintptr_t usr_ctx[CTX_INDEX_MAX];
 
-    // physcial address and mapping
+    // physical address and mapping
     uintptr_t start_pa;
     uintptr_t pt_root_addr;
     uintptr_t inverse_map_addr;

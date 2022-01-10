@@ -256,16 +256,15 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     enclave_ctx_t* ectx = NULL;
     uintptr_t enclave_id = 0;
     uint32_t hart_id = current_hartid();
+    uintptr_t base_start_addr, base_end_addr;
+    uintptr_t enclave_base_addr;
+    size_t base_size;
+    uintptr_t host_stvec = csr_read(stvec);
 #ifdef COFFER_EVAL
     uintptr_t start_cycle = csr_read(cycle);
 #endif
 
-    // uintptr_t pa_start;
     atomic_add_return(&num_initializing, 1);
-
-    uintptr_t base_start_addr, base_end_addr;
-    uintptr_t enclave_base_addr;
-    size_t base_size;
 
     // Check payload size
     sbi_debug("User payload @0x%lx\n", payload_addr);
@@ -314,6 +313,7 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     regs->a2 = PAGE_UP(base_size); // a2: base_size
     regs->a3 = ectx->eapp_start; // a3: payload_pa_start
     regs->a4 = ectx->eapp_size; // a4: payload_size
+    regs->a5 = host_stvec;
 
     // Switch runtime status
     ectx->status = ENC_RUN;
@@ -371,6 +371,11 @@ uintptr_t exit_enclave(struct sbi_trap_regs* regs)
     spin_unlock(&enclave_lock);
 
     sbi_debug("Exiting enclave #0x%lx\n", id);
+#ifdef EBI_DEBUG
+    if (ret_val != 0) {
+        sbi_error("Abnormal exit! Enclave returning %lu\n", ret_val);
+    }
+#endif
 
     // Free encalve memory, clean registers
     // enclave_mem_free(regions_to_free); // change implementation
