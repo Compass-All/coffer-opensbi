@@ -768,6 +768,7 @@ fw_fdt_bin:
 #endif
 #endif
 
+#ifndef NO_COFFER
   .section ".drvbase","a",@progbits
 
 .align 19
@@ -786,3 +787,4 @@ _console_start:
   .incbin "../build/emodules/drv_console/drv_console.bin"
 _console_end:
 */
+#endif

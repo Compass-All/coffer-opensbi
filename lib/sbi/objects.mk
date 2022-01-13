@@ -42,9 +42,11 @@ libsbi-objs-y += sbi_trap.o
 libsbi-objs-y += sbi_unpriv.o
 libsbi-objs-y += sbi_expected_trap.o
 
+ifneq ($(PLATFORM), keystone)
 libsbi-objs-y += sbi_ecall_ebi.o
 libsbi-objs-y += ebi/pmp.o
 libsbi-objs-y += ebi/ipi.o
 libsbi-objs-y += ebi/sm.o
 libsbi-objs-y += ebi/memngr/memngr.o
 libsbi-objs-y += ebi/memngr/mempool.o
+endif

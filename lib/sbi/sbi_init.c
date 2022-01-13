@@ -7,7 +7,9 @@
  *   Anup Patel <anup.patel@wdc.com>
  */
 
+#ifndef NO_COFFER
 #include <sbi/ebi/sm.h>
+#endif
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_atomic.h>
 #include <sbi/riscv_barrier.h>
@@ -264,11 +266,13 @@ static void __noreturn init_coldboot(struct sbi_scratch* scratch, u32 hartid)
         sbi_hart_hang();
     }
 
+#ifndef NO_COFFER
     rc = init_sm();
     if (rc) {
         sbi_printf("%s: sm init failed (error %d)\n", __func__, rc);
         sbi_hart_hang();
     }
+#endif
 
     sbi_boot_print_general(scratch);
 
