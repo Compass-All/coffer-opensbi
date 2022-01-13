@@ -16,7 +16,8 @@ __attribute__((section("rodata"))) uint8_t
 nonshare_module_hash[NUM_NONSHARE_EXTRA_MODULES][MD2_BLOCK_SIZE] = {
 	// {0xad, 0xb0, 0x72, 0xee, 0xb4, 0x9b, 0x89, 0xc2, 0xfd, 0x3e, 0x65, 0x83, 0x6d, 0xa0, 0x92, 0x97}
 	{MOD_NONSHARE_DUMMY_HASH},
-	{MOD_NONSHARE_UART_HASH}
+	{MOD_NONSHARE_UART_HASH},
+	{MOD_NONSHARE_MMC_HASH}
 };
 // __attribute__((section("rodata"))) uint8_t
 // share_module_hash[NUM_SHARE_EXTRA_MODULES][MD2_BLOCK_SIZE] = "aabbccdd";
@@ -33,7 +34,8 @@ nonshare_module_peri_region[NUM_NONSHARE_EXTRA_MODULES][PERI_REGION_MAX * 2] = {
 static nonshare_module_info_t nonshare_module_table[NUM_NONSHARE_EXTRA_MODULES];
 static share_module_info_t share_module_table[NUM_SHARE_EXTRA_MODULES];
 
-spinlock_t share_module_lock, nonshare_module_lock;
+spinlock_t nonshare_module_lock;
+spinlock_t share_module_lock;
 
 int nonshare_module_already_occupied(uint32_t mod_id)
 {
