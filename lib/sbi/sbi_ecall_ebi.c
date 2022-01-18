@@ -121,6 +121,10 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		ret = extra_module_register(regs);
 		break;
     
+    case SBI_EXT_EBI_GET_TIME:
+        regs->a0 = csr_read(CSR_TIME);
+        break;
+
     case 499:
         break;
 
