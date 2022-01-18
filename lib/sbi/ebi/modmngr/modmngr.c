@@ -10,15 +10,32 @@
 #include <sbi/ebi/mod_table.h>
 #include <sbi/ebi/md2.h>
 
+static void dump_hash(uint8_t *hash)
+{
+	for (int i = 0; i < MD2_BLOCK_SIZE; i++)
+		sbi_printf("0x%x ", hash[i]);
+	sbi_printf("\n");
+}
+
 static int attest_module(uint32_t mod_id, void* mod_start, size_t mod_size)
 {
     uint8_t md2hash[MD2_BLOCK_SIZE];
 	uint8_t *hash;
+	int ret = 0;
 
     md2(mod_start, mod_size, md2hash);
 	hash = get_module_md2_hash(mod_id);
 
-	return sbi_strncmp((char *)md2hash, (char *)hash, MD2_BLOCK_SIZE - 1);
+	ret = sbi_strncmp((char *)md2hash, (char *)hash, MD2_BLOCK_SIZE - 1);
+
+	if (ret) {
+		sbi_debug("expected:\n");
+		dump_hash(hash);
+		sbi_debug("actually:\n");
+		dump_hash(md2hash);
+	}
+
+	return ret;
 }
 
 void extra_module_init()
