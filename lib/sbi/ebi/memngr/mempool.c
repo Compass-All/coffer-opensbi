@@ -4,6 +4,8 @@
 partition_t memory_pool[MEMORY_POOL_PARTITION_NUM];
 spinlock_t memory_pool_lock;
 
+int compacted = 0;
+
 static int pa_to_partition_up(uintptr_t pa)
 {
     uintptr_t diff;
@@ -144,4 +146,52 @@ void free_regions(region_t* rgns, size_t n)
         }
     }
     spin_unlock(&memory_pool_lock);
+}
+
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic push
+void dump_section_ownership()
+{
+	
+	int i, j;
+	partition_t *sec;
+	// const int line_len = 5; // complex version
+	const int line_len = 32; // brief version
+
+	// complex version (do not delete)
+	sbi_debug("------------------------- start\n");
+	// for (j = 0; j < MEMORY_POOL_SECTION_NUM; j += line_len) {
+	// 	for (i = 0, sec = &memory_pool[i+j];
+	// 			i < line_len;
+	// 			i++, sec = &memory_pool[i+j])
+	// 		sbi_printf("0x%lx: %d\t", sec->sfn, sec->owner);
+	// 	sbi_printf("\n");
+	// }
+
+	// brief version (do not delete)
+	for (j = 0; j < MEMORY_POOL_PARTITION_NUM; j += line_len) {
+
+		for (i = 0, sec = &memory_pool[i + j];
+		     i < line_len && i + j < MEMORY_POOL_PARTITION_NUM;
+		     i++, sec = &memory_pool[i + j]) {
+			if (sec->owner < 0)
+				sbi_printf("%4s", "x");
+			else
+				sbi_printf("%4d", sec->owner);
+		}
+		sbi_printf("\n");
+	}
+
+	sbi_debug("--------------------------- end\n");
+	//
+}
+#pragma GCC diagnostic pop
+
+void debug_memdump(uintptr_t addr, size_t size)
+{
+	uint32_t *ptr = (uint32_t *)addr;
+	while (size--) {
+		sbi_debug("%16p : %8x\n", ptr, *ptr);
+		ptr++;
+	}
 }

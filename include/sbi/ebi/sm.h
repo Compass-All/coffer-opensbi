@@ -76,10 +76,10 @@ extern uintptr_t enter_enclave(struct sbi_trap_regs* args);
 extern uintptr_t exit_enclave(struct sbi_trap_regs* regs);
 extern uintptr_t suspend_enclave(uintptr_t id, struct sbi_trap_regs* regs);
 extern uintptr_t resume_enclave(uintptr_t id, struct sbi_trap_regs* regs);
-// enclave_ctx_t *eid_to_context(uintptr_t eid);
-// int enclave_num();
-// int check_alive(uintptr_t eid);
-
+enclave_ctx_t *eid_to_context(uintptr_t eid);
+int enclave_num();
+int check_alive(uintptr_t eid);
+void dump_enclave_status();
 // driver manager
 // extern drv_addr_t *drv_addr_list;
 // uintptr_t copy_drv_with_list(uintptr_t *dst_addr, uintptr_t drv_mask);

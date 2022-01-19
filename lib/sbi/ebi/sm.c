@@ -10,6 +10,7 @@
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
+#include <sbi/sbi_console.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 #define USR_ARG_SIZE 0x400UL
@@ -501,4 +502,51 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 
     ectx->status = ENC_RUN;
     return eid;
+}
+
+enclave_ctx_t *eid_to_context(uintptr_t eid)
+{
+	return &enclaves[eid];
+}
+
+int enclave_num()
+{
+	int count = 0;
+	for (int i = 1; i <= NUM_ENCLAVE; ++i) {
+		if (enclaves[i].status != ENC_FREE) {
+			count++;
+		}
+	}
+	return count;
+}
+
+int check_alive(uintptr_t eid)
+{
+	if (eid_to_context(eid)->status != ENC_FREE)
+		return 1;
+	return 0;
+}
+
+__attribute__((unused)) void dump_enclave_status()
+{
+	for (int i = 1; i <= NUM_ENCLAVE; i++) {
+		if (enclaves[i].status == ENC_FREE) {
+			continue;
+		}
+
+		switch (enclaves[i].status) {
+		case ENC_LOAD:
+			sbi_printf("[ INFO ] EID = %d, status: loaded\n", i);
+			break;
+		case ENC_RUN:
+			sbi_printf("[ INFO ] EID = %d, status: running\n", i);
+			break;
+		case ENC_IDLE:
+			sbi_printf("[ INFO ] EID = %d, status: idle\n", i);
+			break;
+		default:
+			sbi_printf("[ ERROR ] something went wrong\n");
+			break;
+		}
+	}
 }

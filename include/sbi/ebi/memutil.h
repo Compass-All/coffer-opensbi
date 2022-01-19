@@ -9,6 +9,8 @@
 #include "sm.h"
 #include <util/memory.h>
 
+extern int compacted;
+
 // make sure these addresses are section aligned
 #define MEMORY_POOL_START 0x140000000
 #ifdef EBI_DEBUG
