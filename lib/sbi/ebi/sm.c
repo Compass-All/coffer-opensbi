@@ -67,7 +67,11 @@ static void init_enclave_context(enclave_ctx_t *ectx)
     uintptr_t new_mstatus = csr_read(CSR_MSTATUS) & ~(MSTATUS_MPP | MSTATUS_SIE | MSTATUS_SPIE);
     new_mstatus |= MSTATUS_MPP & (MSTATUS_MPP >> 1);
     new_mstatus |= MSTATUS_SIE;
+    // channel can be established before init
+    message_channel_t rx_channel = ectx->rx_channel, tx_channel = ectx->tx_channel;
     sbi_memset(ectx, 0, sizeof(enclave_ctx_t));
+    ectx->rx_channel = rx_channel;
+    ectx->tx_channel = tx_channel;
     ectx->ctx_csr.mstatus = new_mstatus;
     ectx->ctx_csr.sstatus = csr_read(CSR_SSTATUS) & ~(SSTATUS_SIE);
 }
@@ -500,4 +504,50 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 
     ectx->status = ENC_RUN;
     return eid;
+}
+
+int ebi_listen_message(
+	enclave_ctx_t *ectx,
+	u64 sender_eid,
+	vaddr_t rx_addr,
+	usize len
+)
+{
+	int ret = 0;
+	if (ectx->id == HOST_EID) { // host listen
+		enclave_ctx_t *sender_ectx = eid_to_ectx(sender_eid);
+		ret = init_message_channel(
+			&sender_ectx->tx_channel, sender_eid, 
+			HOST_EID, rx_addr, (csr_read(CSR_SATP) << 30) >> 18, len // change this line!!! Address space!!!
+		);
+	} else { // enclave listen, ignore sender_eid
+		ret = init_message_channel(
+			&ectx->rx_channel, HOST_EID,
+			ectx->id, rx_addr, ectx->pt_root_addr, len
+		);
+	}
+	return ret;
+}
+
+int ebi_send_message(enclave_ctx_t *ectx, u64 receiver_eid, vaddr_t tx_addr, usize len)
+{
+	int ret = 0;
+	if (ectx->id == HOST_EID) { // host send
+		enclave_ctx_t *receiver_ectx = eid_to_ectx(receiver_eid);
+		ret = finish_channel(&receiver_ectx->rx_channel, tx_addr, len);
+	} else { // enclave send, ignore receiver_eid
+		ret = finish_channel(&ectx->tx_channel, tx_addr, len);
+	}
+	return ret;
+}
+
+int ebi_stop_listen(enclave_ctx_t *ectx, u64 sender_eid)
+{
+	if (ectx->id == HOST_EID) {
+		enclave_ctx_t *sender_ectx = eid_to_ectx(sender_eid);
+		clear_channel(&sender_ectx->tx_channel);
+	} else {
+		clear_channel(&ectx->rx_channel);
+	}
+	return 0;
 }

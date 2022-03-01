@@ -10,6 +10,7 @@
 #include <sbi/sbi_error.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_version.h>
+#include <sbi/ebi/message_channel.h>
 #include <driver/driver.h>
 
 extern char _base_start, _base_end;
@@ -111,6 +112,19 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_PUTS:
         sbi_printf("%s", (char*)regs->a0);
+        break;
+
+    case SBI_EXT_EBI_LISTEN_MESSAGE:
+        ebi_listen_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        break;
+    
+    case SBI_EXT_EBI_SEND_MESSAGE:
+        ebi_send_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        
+        break;
+
+    case SBI_EXT_EBI_STOP_LISTEN:
+        ebi_stop_listen(ectx, regs->a0);
         break;
 
 	case SBI_EXT_EBI_MODULE_REGISTER:
