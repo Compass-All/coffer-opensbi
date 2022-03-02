@@ -5,6 +5,7 @@
 #include <sbi/ebi/sm.h>
 #include <sbi/ebi/memutil.h>
 #include <sbi/sbi_string.h>
+#include <sbi/riscv_asm.h>
 
 // deprecated, to be replaced
 static uintptr_t get_pa(pte_t* root, uintptr_t va)
@@ -88,6 +89,7 @@ int init_message_channel(
 	return EBI_SUCCESS;
 }
 
+// TODO: Check PADDR Sanity
 static int copy_message(message_channel_t *channel)
 {
 	// copy from user with tx_addr
@@ -99,7 +101,12 @@ static int copy_message(message_channel_t *channel)
 		rx_paddr = get_pa((pte_t *)channel->rx_pt_root, channel->rx_addr);
 	else
 		rx_paddr = channel->rx_addr;
-	sbi_memcpy((void *)rx_paddr, (void *)(channel->tx_addr), channel->len); // to be replaced by copy_from_user
+
+	if (csr_read(CSR_SATP)) {
+		copy_from_user(rx_paddr, channel->tx_addr, channel->len);
+	} else {
+		sbi_memcpy((void *)rx_paddr, (void *)channel->tx_addr, channel->len);
+	}
 
 	sbi_debug("Message Copied!\n");
 

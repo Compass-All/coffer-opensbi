@@ -518,7 +518,7 @@ int ebi_listen_message(
 		enclave_ctx_t *sender_ectx = eid_to_ectx(sender_eid);
 		ret = init_message_channel(
 			&sender_ectx->tx_channel, sender_eid, 
-			HOST_EID, rx_addr, (csr_read(CSR_SATP) << 30) >> 18, len // change this line!!! Address space!!!
+			HOST_EID, rx_addr, (csr_read(CSR_SATP) << 20) >> 8, len // change this line!!! Address space!!!
 		);
 	} else { // enclave listen, ignore sender_eid
 		ret = init_message_channel(
