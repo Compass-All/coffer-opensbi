@@ -3,6 +3,7 @@
 
 #include "ebi_common.h"
 #include "region.h"
+#include <sbi/riscv_atomic.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/riscv_locks.h>
 #include <util/drv.h>
@@ -18,25 +19,25 @@
 #ifndef __ASSEMBLER__
 
 typedef enum {
-    ENC_FREE, // Unused/unloaded
-    ENC_LOAD, // Loaded, but not started
-    ENC_IDLE, // Waiting
-    ENC_RUN, // Running
-    ENC_HALT_BY_SM
+	ENC_FREE, // Unused/unloaded
+	ENC_LOAD, // Loaded, but not started
+	ENC_IDLE, // Waiting
+	ENC_RUN,  // Running
+	ENC_HALT_BY_SM
 } enclave_status_t;
 
 typedef struct {
-    uintptr_t satp;
-    uintptr_t mepc;
-    uintptr_t mstatus;
-    // uintptr_t medeleg;
-    // uintptr_t mideleg;
+	uintptr_t satp;
+	uintptr_t mepc;
+	uintptr_t mstatus;
+	// uintptr_t medeleg;
+	// uintptr_t mideleg;
 
-    uintptr_t sstatus;
-    uintptr_t stvec;
-    uintptr_t sscratch;
-    uintptr_t sie;
-    uintptr_t sepc;
+	uintptr_t sstatus;
+	uintptr_t stvec;
+	uintptr_t sscratch;
+	uintptr_t sie;
+	uintptr_t sepc;
 } csr_ctx_t;
 
 typedef struct {
@@ -63,16 +64,20 @@ typedef struct {
 	uintptr_t module_cnt;
 	// peri_addr_t peri_list[PERI_NUM_MAX];
 	uint8_t peri_cnt;
+#ifdef COFFER_EVAL
+	uintptr_t eval_cycles[5];
+#endif
 } enclave_ctx_t;
 
 typedef struct {
-    csr_ctx_t ctx_csr;
-    uintptr_t usr_ctx[CTX_INDEX_MAX];
+	csr_ctx_t ctx_csr;
+	uintptr_t usr_ctx[CTX_INDEX_MAX];
 } hostos_ctx_t;
 
 extern enclave_ctx_t enclaves[NUM_ENCLAVE + 1];
 extern int enclave_on_core[NUM_CORES];
 extern spinlock_t enclave_lock;
+extern atomic_t num_initializing;
 
 extern int init_sm(void);
 extern uintptr_t create_enclave(struct sbi_trap_regs *args);
@@ -84,11 +89,6 @@ enclave_status_t get_enclave_status(uint64_t eid);
 // enclave_ctx_t *eid_to_context(uintptr_t eid);
 // int enclave_num();
 // int check_alive(uintptr_t eid);
-
-// driver manager
-// extern drv_addr_t *drv_addr_list;
-// uintptr_t copy_drv_with_list(uintptr_t *dst_addr, uintptr_t drv_mask);
-// void inform_peripheral(struct sbi_trap_regs *regs);
 
 #endif // __ASSEMBLER__
 
