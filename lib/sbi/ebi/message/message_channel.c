@@ -8,7 +8,7 @@
 #include <sbi/riscv_asm.h>
 
 // deprecated, to be replaced
-static uintptr_t get_pa(pte_t* root, uintptr_t va)
+static paddr_t get_pa(pte_t* root, vaddr_t va)
 {
     uintptr_t l[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
         (va & MASK_L0) >> 12 };
@@ -100,11 +100,11 @@ static int copy_message(message_channel_t *channel)
 	if (channel->rx_pt_root)
 		rx_paddr = get_pa((pte_t *)channel->rx_pt_root, channel->rx_addr);
 	else
-		rx_paddr = channel->rx_addr;
+		rx_paddr = (paddr_t)channel->rx_addr;
 
-	if (csr_read(CSR_SATP)) {
+	if (csr_read(CSR_SATP)) { // MMU on
 		copy_from_user(rx_paddr, channel->tx_addr, channel->len);
-	} else {
+	} else { // MMU off
 		sbi_memcpy((void *)rx_paddr, (void *)channel->tx_addr, channel->len);
 	}
 
@@ -143,12 +143,18 @@ int finish_channel(
 		return EBI_FAILED;
 	}
 
-	channel->tx_addr = tx_addr;
-	if (len < channel->len) {
-		channel->len = len;
+	// sent message is longer than expected
+	if (len > channel->len) {
+		sbi_error("Message longer than expected\n");
+		clear_channel(channel);
+		return EBI_OVERFLOW;
 	}
+	channel->len = len;
+	channel->tx_addr = tx_addr;
 
 	ret = copy_message(channel);
+	if (ret == 0)
+		ret = channel->len; // return message length
 
 	clear_channel(channel);
 

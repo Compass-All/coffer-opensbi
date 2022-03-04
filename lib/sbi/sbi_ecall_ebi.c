@@ -115,16 +115,16 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
-        ebi_listen_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        ret = ebi_listen_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
         break;
     
     case SBI_EXT_EBI_SEND_MESSAGE:
-        ebi_send_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        ret = ebi_send_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
         
         break;
 
     case SBI_EXT_EBI_STOP_LISTEN:
-        ebi_stop_listen(ectx, regs->a0);
+        ret = ebi_stop_listen(ectx, regs->a0);
         break;
 
 	case SBI_EXT_EBI_MODULE_REGISTER:
