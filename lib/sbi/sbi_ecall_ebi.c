@@ -63,7 +63,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_SUSPEND:
         sbi_debug("suspend enclave %u\n", eid);
-        regs->a0 = suspend_enclave(eid, regs);
+        ret = suspend_enclave(eid, regs);
         break;
 
     case SBI_EXT_EBI_RESUME:
@@ -115,11 +115,13 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
-        ret = ebi_listen_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        ret = ebi_listen_message(ectx, regs->a0,
+            (vaddr_t)regs->a1, (usize)regs->a2);
         break;
     
     case SBI_EXT_EBI_SEND_MESSAGE:
-        ret = ebi_send_message(ectx, regs->a0, (vaddr_t)regs->a1, (usize)regs->a2);
+        ret = ebi_send_message(ectx, regs->a0,
+            (vaddr_t)regs->a1, (usize)regs->a2);
         
         break;
 
@@ -136,7 +138,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		break;
     
     case SBI_EXT_EBI_GET_TIME:
-        regs->a0 = csr_read(CSR_TIME);
+        regs->a0 = csr_read(CSR_TIME); // cannot use ret (type int)
         break;
 
     case 499:
