@@ -1,6 +1,5 @@
 #pragma once
 
-#include <message/message.h>
 #include <types.h>
 
 typedef struct {

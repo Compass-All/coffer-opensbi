@@ -1,5 +1,4 @@
 #include <sbi/ebi/message_channel.h>
-#include <message/message.h>
 #include <sbi/ebi/ebi_common.h>
 #include <sbi/ebi/ebi_error.h>
 #include <sbi/ebi/sm.h>
