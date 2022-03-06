@@ -147,7 +147,7 @@ static void load_usr_args(enclave_ctx_t* ectx, uintptr_t argc, uintptr_t* host_a
         tmp_argv[i] += usr_sp;
         sbi_debug("args_buf[%lu] = %p\n", i, (void*)tmp_argv[i]);
     }
-    sbi_memcpy((void*)usr_sp_pa, args_buf, arg_len + 1);
+    // sbi_memcpy((void*)usr_sp_pa, args_buf, arg_len + 1);
     ectx->usr_ctx[CTX_INDEX_a0] = argc;
     ectx->usr_ctx[CTX_INDEX_a1] = usr_sp; // va to argv
     ectx->usr_ctx[CTX_INDEX_a3] = usr_sp;
