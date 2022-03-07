@@ -296,6 +296,7 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
         return regs->a0 = EBI_ERROR;
     }
     ectx = &enclaves[enclave_id];
+    regs->a0 = enclave_id;
 
     // Copy base moudles (M^3)
     enclave_base_addr = ectx->start_pa;
