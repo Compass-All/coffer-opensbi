@@ -152,8 +152,6 @@ int finish_channel(
 	channel->tx_addr = tx_addr;
 
 	ret = copy_message(channel);
-	if (ret == 0)
-		ret = channel->len; // return message length
 
 	clear_channel(channel);
 
