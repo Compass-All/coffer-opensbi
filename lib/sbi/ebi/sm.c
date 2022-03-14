@@ -357,15 +357,19 @@ uintptr_t create_enclave(struct sbi_trap_regs* regs)
     base_end_addr = (uintptr_t)&_base_end;
     base_size = base_end_addr - base_start_addr;
 
-    // Initialize parameters for:
-    // init_mem(_, id, mem_start, usr_size, drv_list, argc, argv)
     regs->a5 = regs->a1; // a5: argc
     regs->a6 = regs->a2; // a6: argv
-    regs->a0 = ectx->start_pa;
-    regs->a1 = enclave_id; // a1: id
-    regs->a2 = ectx->eapp_start; // a2: mem_start
-    regs->a3 = ectx->eapp_size; // a3: usr_size
-    regs->a4 = ectx->start_pa + PAGE_UP(base_size); // a4: drv_list, TODO(currently is NULL)
+    // regs->a0 = ectx->start_pa;
+    // regs->a1 = enclave_id; // a1: id
+    // regs->a2 = ectx->eapp_start; // a2: mem_start
+    // regs->a3 = ectx->eapp_size; // a3: usr_size
+    // regs->a4 = ectx->start_pa + PAGE_UP(base_size); // a4: drv_list, TODO(currently is NULL)
+    regs->a0 = enclave_id;
+    regs->a1 = ectx->start_pa;
+    regs->a2 = base_size;
+    regs->a3 = ectx->eapp_start;
+    regs->a4 = ectx->eapp_size;
+
     // argc and argv may be unused
 
     // Switch runtime status
