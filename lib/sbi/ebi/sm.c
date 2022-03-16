@@ -24,6 +24,7 @@ spinlock_t enclave_lock, core_lock;
 extern char _base_start, _base_end;
 
 #ifdef EBI_DEBUG
+// deprecated, to be replaced
 uintptr_t get_pa(pte_t* root, uintptr_t va)
 {
     uintptr_t l[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
@@ -511,37 +512,68 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
     return eid;
 }
 
+// Message
+
+
+
 int ebi_listen_message(
 	enclave_ctx_t *ectx,
 	u64 sender_eid,
-	vaddr_t rx_addr,
+	vaddr_t rx_vaddr,
 	usize len
 )
 {
 	int ret = 0;
+    paddr_t rx_paddr;
+    u64 satp = csr_read(CSR_SATP);
+    pte_t *page_table_root;
+
+    if (satp== 0) {
+        sbi_error("Message can only be copied when MMU is on\n");
+        while (1);
+    }
+    page_table_root = (pte_t *)((satp << 20) >> 8);
+    rx_paddr = get_pa(page_table_root, rx_vaddr);
+
 	if (ectx->id == HOST_EID) { // host listen
 		enclave_ctx_t *sender_ectx = eid_to_ectx(sender_eid);
 		ret = init_message_channel(
 			&sender_ectx->tx_channel, sender_eid, 
-			HOST_EID, rx_addr, (csr_read(CSR_SATP) << 20) >> 8, len // change this line!!! Address space!!!
+			HOST_EID, rx_paddr, len
 		);
 	} else { // enclave listen, ignore sender_eid
 		ret = init_message_channel(
 			&ectx->rx_channel, HOST_EID,
-			ectx->id, rx_addr, ectx->pt_root_addr, len
+			ectx->id, rx_paddr, len
 		);
 	}
 	return ret;
 }
 
-int ebi_send_message(enclave_ctx_t *ectx, u64 receiver_eid, vaddr_t tx_addr, usize len)
+int ebi_send_message(
+    enclave_ctx_t *ectx,
+    u64 receiver_eid,
+    vaddr_t tx_vaddr,
+    usize len
+)
 {
 	int ret = 0;
+    paddr_t tx_paddr;
+    u64 satp = csr_read(CSR_SATP);
+    pte_t *page_table_root;
+
+    if (satp== 0) {
+        sbi_error("Message can only be copied when MMU is on\n");
+        while (1);
+    }
+    page_table_root = (pte_t *)((satp << 20) >> 8);
+    tx_paddr = get_pa(page_table_root, tx_vaddr);
+
 	if (ectx->id == HOST_EID) { // host send
 		enclave_ctx_t *receiver_ectx = eid_to_ectx(receiver_eid);
-		ret = finish_channel(&receiver_ectx->rx_channel, tx_addr, len);
+		ret = finish_channel(&receiver_ectx->rx_channel, tx_paddr, len);
 	} else { // enclave send, ignore receiver_eid
-		ret = finish_channel(&ectx->tx_channel, tx_addr, len);
+		ret = finish_channel(&ectx->tx_channel, tx_paddr, len);
 	}
 	return ret;
 }
