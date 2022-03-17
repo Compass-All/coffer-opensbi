@@ -528,7 +528,7 @@ int ebi_listen_message(
     u64 satp = csr_read(CSR_SATP);
     pte_t *page_table_root;
 
-    if (satp== 0) {
+    if (satp == 0) {
         sbi_error("Message can only be copied when MMU is on\n");
         while (1);
     }
@@ -558,22 +558,12 @@ int ebi_send_message(
 )
 {
 	int ret = 0;
-    paddr_t tx_paddr;
-    u64 satp = csr_read(CSR_SATP);
-    pte_t *page_table_root;
-
-    if (satp== 0) {
-        sbi_error("Message can only be copied when MMU is on\n");
-        while (1);
-    }
-    page_table_root = (pte_t *)((satp << 20) >> 8);
-    tx_paddr = get_pa(page_table_root, tx_vaddr);
 
 	if (ectx->id == HOST_EID) { // host send
 		enclave_ctx_t *receiver_ectx = eid_to_ectx(receiver_eid);
-		ret = finish_channel(&receiver_ectx->rx_channel, tx_paddr, len);
+		ret = finish_channel(&receiver_ectx->rx_channel, tx_vaddr, len);
 	} else { // enclave send, ignore receiver_eid
-		ret = finish_channel(&ectx->tx_channel, tx_paddr, len);
+		ret = finish_channel(&ectx->tx_channel, tx_vaddr, len);
 	}
 	return ret;
 }

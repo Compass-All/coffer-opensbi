@@ -22,7 +22,7 @@ static void show_message_channel(message_channel_t *channel)
 	);
 	sbi_debug("Channel sender: 0x%lx\n", channel->sender_eid);
 	sbi_debug("Channel receiver: 0x%lx\n", channel->receiver_eid);
-	sbi_debug("Channel tx_paddr: 0x%lx\n", channel->tx_paddr);
+	sbi_debug("Channel tx_vaddr: 0x%lx\n", channel->tx_vaddr);
 	sbi_debug("Channel rx_paddr: 0x%lx\n", channel->rx_paddr);
 	sbi_debug("Channel len: 0x%lx\n", channel->len);
 }
@@ -60,14 +60,16 @@ int init_message_channel(
 }
 
 // TODO: Check PADDR Sanity
+// tx_vaddr of sender to rx_paddr of receiver
 static int copy_message(message_channel_t *channel)
 {
-	sbi_memcpy(
-		(void *)channel->rx_paddr,
-		(void *)channel->tx_paddr,
+	copy_from_user(
+		channel->rx_paddr,
+		channel->tx_vaddr,
 		channel->len
 	);
-	sbi_debug("Message Copied!\n");
+
+	sbi_debug("Message Copied! len = 0x%lx\n", channel->len);
 
 	return EBI_SUCCESS;
 }
@@ -77,7 +79,7 @@ void clear_channel(message_channel_t *channel)
 {
 	channel->sender_eid = 0;
 	channel->receiver_eid = 0;
-	channel->tx_paddr = 0;
+	channel->tx_vaddr = 0;
 	channel->rx_paddr = 0;
 	channel->len = 0;
 	channel->status = MESSAGE_CHANNEL_UNINIT;
@@ -85,7 +87,7 @@ void clear_channel(message_channel_t *channel)
 
 int finish_channel(
 	message_channel_t *channel,
-	paddr_t tx_paddr,
+	vaddr_t tx_vaddr,
 	usize len
 )
 {
@@ -108,7 +110,7 @@ int finish_channel(
 		return EBI_OVERFLOW;
 	}
 	channel->len = len;
-	channel->tx_paddr = tx_paddr;
+	channel->tx_vaddr = tx_vaddr;
 
 	sbi_debug("Message Channel ready to finish!\n"
 		"Enclave 0x%lx is sending to 0x%lx!\n",
