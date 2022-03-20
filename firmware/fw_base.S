@@ -774,7 +774,7 @@ fw_fdt_bin:
 
   .globl _base_start, _base_end
 _base_start:
-  .incbin "../build/emodules/rt_base/rt_base.bin"
+  .incbin "../build/emodules/emod_manager/emod_manager.bin"
 _base_end:
 
 /*

@@ -1,4 +1,4 @@
-#include "memngr/mempool.h"
+#include "memory/mempool.h"
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/riscv_asm.h>

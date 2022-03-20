@@ -1,5 +1,5 @@
-#ifndef EBI_ENCLAVE_H
-#define EBI_ENCLAVE_H
+#ifndef EBI_SM_H
+#define EBI_SM_H
 
 #include "ebi_common.h"
 #include "region.h"
@@ -8,6 +8,8 @@
 #include <sbi/riscv_locks.h>
 #include <util/drv.h>
 #include <util/util.h>
+#include <types.h>
+#include <sbi/ebi/message_channel.h>
 
 #define PERI_NUM_MAX 128
 
@@ -16,7 +18,11 @@
 
 #define PMP_REGION_MAX 3
 
+#define HOST_EID	0UL
+
 #ifndef __ASSEMBLER__
+
+#define eid_to_ectx(eid) (&enclaves[(eid)])
 
 typedef enum {
 	ENC_FREE, // Unused/unloaded
@@ -67,6 +73,10 @@ typedef struct {
 #ifdef COFFER_EVAL
 	uintptr_t eval_cycles[5];
 #endif
+
+	// host-enclave communication
+	message_channel_t tx_channel;
+	message_channel_t rx_channel;
 } enclave_ctx_t;
 
 typedef struct {
@@ -86,9 +96,12 @@ extern uintptr_t exit_enclave(struct sbi_trap_regs *regs);
 extern uintptr_t suspend_enclave(uintptr_t id, struct sbi_trap_regs *regs);
 extern uintptr_t resume_enclave(uintptr_t id, struct sbi_trap_regs *regs);
 enclave_status_t get_enclave_status(uint64_t eid);
-// enclave_ctx_t *eid_to_context(uintptr_t eid);
-// int enclave_num();
-// int check_alive(uintptr_t eid);
+
+int ebi_listen_message(enclave_ctx_t *ectx, u64 sender_eid,
+	vaddr_t rx_addr, usize len);
+int ebi_send_message(enclave_ctx_t *ectx, u64 receiver_eid,
+	vaddr_t tx_addr, usize len);
+int ebi_stop_listen(enclave_ctx_t *ectx, u64 sender_eid);
 
 #endif // __ASSEMBLER__
 
