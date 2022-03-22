@@ -42,31 +42,31 @@
 //     }
 // }
 
-void pmp_switch(enclave_ctx_t* ectx)
+void pmp_switch(enclave_t* enc)
 {
     // int i;
     // pmp_clear();
-    // if (!ectx) {
+    // if (!enc) {
     //     PMP_SET_IDX(0, -1, PMP_ENABLE, TOR);
     //     PMP_SET_IDX(1, MEMORY_POOL_START, PMP_DISABLE, NA4);
     //     PMP_SET_IDX(2, MEMORY_POOL_END, PMP_DISABLE, TOR);
     // } else {
     //     for (i = 0; i < PMP_REGION_MAX; ++i) {
-    //         if (ectx->mem_regions[i].cnt) {
+    //         if (enc->mem_regions[i].cnt) {
     //             sbi_debug("Updating PMP entries for Enc#%lu: pn=%d, cnt=%d\n",
-    //                 ectx->id, ectx->mem_regions[i].pn, ectx->mem_regions[i].cnt);
-    //             sbi_debug("Addr range: 0x%lx - 0x%lx\n", PN_TO_PA(ectx->mem_regions[i].pn), PN_TO_PA(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt));
-    //             PMP_SET_IDX(2 * i, PN_TO_PA(ectx->mem_regions[i].pn), PMP_ENABLE, NA4);
-    //             PMP_SET_IDX(2 * i + 1, PN_TO_PA(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt), PMP_ENABLE, TOR);
+    //                 enc->id, enc->mem_regions[i].pn, enc->mem_regions[i].cnt);
+    //             sbi_debug("Addr range: 0x%lx - 0x%lx\n", PN_TO_PA(enc->mem_regions[i].pn), PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt));
+    //             PMP_SET_IDX(2 * i, PN_TO_PA(enc->mem_regions[i].pn), PMP_ENABLE, NA4);
+    //             PMP_SET_IDX(2 * i + 1, PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt), PMP_ENABLE, TOR);
     //         }
     //     }
     // }
 }
 
-void pmp_update(enclave_ctx_t* ectx)
+void pmp_update(enclave_t* enc)
 {
-    if (ectx) {
-        pmp_switch(ectx);
+    if (enc) {
+        pmp_switch(enc);
     }
 }
 

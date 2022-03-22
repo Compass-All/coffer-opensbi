@@ -14,6 +14,7 @@
 #include <sbi/sbi_platform.h>
 #include <sbi/sbi_scratch.h>
 #include <sbi/sbi_timer.h>
+#include <sbi/ebi/iomngr.h>
 
 static unsigned long time_delta_off;
 static u64 (*get_time_val)(const struct sbi_platform *plat);
@@ -85,8 +86,9 @@ void sbi_timer_event_start(u64 next_event)
 	csr_set(CSR_MIE, MIP_MTIP);
 }
 
-void sbi_timer_process(void)
+void sbi_timer_process(struct sbi_trap_regs* regs)
 {
+	timer_schedule(regs);
 	csr_clear(CSR_MIE, MIP_MTIP);
 	csr_set(CSR_MIP, MIP_STIP);
 }

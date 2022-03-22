@@ -33,7 +33,7 @@ void sbi_timer_set_delta_upper(ulong delta_upper);
 void sbi_timer_event_start(u64 next_event);
 
 /** Process timer event for current HART */
-void sbi_timer_process(void);
+void sbi_timer_process(struct sbi_trap_regs* regs);
 
 /* Initialize timer */
 int sbi_timer_init(struct sbi_scratch *scratch, bool cold_boot);

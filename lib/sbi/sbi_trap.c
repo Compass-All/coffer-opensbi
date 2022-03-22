@@ -7,6 +7,7 @@
  *   Anup Patel <anup.patel@wdc.com>
  */
 
+#include <sbi/ebi/iomngr.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/sbi_console.h>
@@ -227,7 +228,7 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         mcause &= ~(1UL << (__riscv_xlen - 1));
         switch (mcause) {
         case IRQ_M_TIMER:
-            sbi_timer_process();
+            sbi_timer_process(regs);
             break;
         case IRQ_M_SOFT:
             sbi_ipi_process(regs);
@@ -258,6 +259,11 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         rc = sbi_ecall_handler(regs);
         msg = "ecall handler failed";
         break;
+    case CAUSE_FETCH_ACCESS:
+    case CAUSE_LOAD_ACCESS:
+    case CAUSE_STORE_ACCESS:
+        // If emod matched for enclave, add to waiting list and suspend
+        rc = match_emod_for_enclave(mtval, regs);
     default:
         /* If the trap came from S or U mode, redirect it there */
         trap.epc = regs->mepc;

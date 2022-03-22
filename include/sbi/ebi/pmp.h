@@ -9,8 +9,8 @@ typedef struct {
     uint8_t cfg;
 } pmp_entry_t;
 
-void pmp_switch(enclave_ctx_t* ectx);
-void pmp_update(enclave_ctx_t* ectx);
+void pmp_switch(enclave_t* enc);
+void pmp_update(enclave_t* enc);
 void pmp_allow_access(peri_addr_t* peri);
 void pmp_allow_region(uintptr_t pa, uintptr_t size);
 // void pmp_withdraw(partition_t *sec);

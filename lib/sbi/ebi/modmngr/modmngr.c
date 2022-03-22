@@ -85,7 +85,7 @@ int extra_module_register(struct sbi_trap_regs* regs)
 	uintptr_t host_vaddr = regs->a1;
 	uintptr_t size = regs->a2;
 	uint64_t mod_id = regs->a3;
-	enclave_ctx_t *ectx;
+	enclave_t *enc;
 	uintptr_t mod_table_addr;
 	uintptr_t alloc_part_addr;
 
@@ -106,8 +106,8 @@ int extra_module_register(struct sbi_trap_regs* regs)
 		return SBI_ERR_MODULE_OCCUPIED;
 	}
 
-	ectx = &enclaves[eid];
-	mod_table_addr = ectx->module_table_addr;
+	enc = get_enclave_by_eid(eid);
+	mod_table_addr = enc->module_table_addr;
 
 	sbi_debug("enclave id = 0x%lx, driver virtual addr = 0x%lx, "
 			  "len = 0x%lx, module id = 0x%lx, "
@@ -115,7 +115,7 @@ int extra_module_register(struct sbi_trap_regs* regs)
 				eid, host_vaddr, size, mod_id, mod_table_addr);
 
 	// allocate memory
-	alloc_part_addr = alloc_partitions_for_enclave(ectx, 0, 1);
+	alloc_part_addr = alloc_partitions_for_enclave(enc, 0, 1);
 	if (alloc_part_addr == 0) {
 		sbi_error("Partition allocation failed\n");
 		return SBI_ERR_FAILED;
@@ -137,12 +137,12 @@ int extra_module_register(struct sbi_trap_regs* regs)
 	}
 
 	// update S mode module table
-	update_enclave_module_table(ectx->module_cnt,
+	update_enclave_module_table(enc->module_cnt,
 		(extra_module_t *)mod_table_addr, mod_id,
 		is_share_module(mod_id), alloc_part_addr, size);
 
 	spin_lock(&enclave_lock);
-	ectx->module_cnt++;
+	enc->module_cnt++;
 	spin_unlock(&enclave_lock);
 
 	// update M mode module owner table

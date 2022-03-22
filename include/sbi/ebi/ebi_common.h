@@ -1,5 +1,6 @@
 #pragma once
 
+#include <sbi/riscv_asm.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_hart.h>
 #include <util/util.h>
@@ -23,3 +24,7 @@
 
 #define EBI_OK 0
 #define EBI_ERROR -1
+
+#define disable_intr() csr_read_clear(CSR_MSTATUS, MSTATUS_MIE)
+
+#define restore_intr(v) csr_write(CSR_MSTATUS, v)
