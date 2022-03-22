@@ -143,6 +143,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case 499:
         sbi_debug(
+            "499 debug\n"
             "a0: 0x%lx\t""a1: 0x%lx\t""a2: 0x%lx\t""a3: 0x%lx\n",
             regs->a0, regs->a1, regs->a2, regs->a3
         );
