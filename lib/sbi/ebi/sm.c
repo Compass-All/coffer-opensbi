@@ -397,9 +397,12 @@ inline uintptr_t enter_enclave(struct sbi_trap_regs* regs)
 
 uintptr_t exit_enclave(struct sbi_trap_regs* regs)
 {
-    uintptr_t id = regs->a0;
     uintptr_t ret_val = regs->a1;
     uint32_t hart_id = current_hartid();
+    uintptr_t id = enclave_on_core[hart_id];
+
+    sbi_debug("enclave 0x%lx exited\n", id);
+
     spin_lock(&enclave_lock);
     // TODO(deep copy )
     //  enclave_ctx_t* ectx = &enclaves[id];
