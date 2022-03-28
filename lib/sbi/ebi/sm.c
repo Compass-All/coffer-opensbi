@@ -394,21 +394,60 @@ inline uintptr_t enter_enclave(struct sbi_trap_regs *regs)
 
 uintptr_t exit_enclave(struct sbi_trap_regs *regs)
 {
-	uintptr_t id	  = regs->a0;
-	uintptr_t ret_val = regs->a1;
-	uint32_t hart_id  = current_hartid();
-#ifdef COFFER_EVAL
-	enclaves[id].eval_cycles[3] = csr_read(cycle);
-#endif
-	//  enclave_ctx_t* ectx = &enclaves[id];
-	region_t regions_to_free[PMP_REGION_MAX];
-	sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions,
-		   sizeof(regions_to_free));
-	if (enclaves[id].status != ENC_RUN) {
-		sbi_error("Invalid runtime state! eid = %lx\n", id);
-		spin_unlock(&enclave_lock);
-		return EBI_ERROR;
-	}
+    uintptr_t ret_val = regs->a1;
+    uint32_t hart_id = current_hartid();
+    uintptr_t id = enclave_on_core[hart_id];
+
+    sbi_debug("enclave 0x%lx exited\n", id);
+
+    spin_lock(&enclave_lock);
+    // TODO(deep copy )
+    //  enclave_ctx_t* ectx = &enclaves[id];
+    region_t regions_to_free[PMP_REGION_MAX];
+    sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions,
+        sizeof(regions_to_free));
+    if (enclaves[id].status != ENC_RUN) {
+        sbi_error("Invalid runtime state! eid = %lx\n", id);
+        spin_unlock(&enclave_lock);
+        return EBI_ERROR;
+    }
+
+    enclaves[id].status = ENC_FREE;
+    // HOSTOS_CTX->status  = ENC_RUN;
+    spin_unlock(&enclave_lock);
+
+    sbi_debug("Exiting encalve #0x%lx\n", id);
+
+    // Free encalve memory, clean registers
+    // enclave_mem_free(regions_to_free); // change implementation
+    free_regions(regions_to_free, PMP_REGION_MAX);
+    free_enclave_memory(&enclaves[id]);
+
+    sbi_debug("Restoring context\n");
+    // spin_lock(&core_lock);
+    enclave_on_core[hart_id] = 0;
+    // spin_unlock(&core_lock);
+
+    // TODO(Linux still needs PMP to prevent access)
+    pmp_switch(NULL);
+    restore_umode_context(HOSTOS_CTX->usr_ctx, regs);
+    restore_csr_context(&HOSTOS_CTX->ctx_csr, regs);
+
+    // #ifdef EBI_DEBUG
+    //     mtvec = csr_read(CSR_MTVEC);
+    //     sbi_debug("After: mtvec=%lx\n", mtvec);
+    //     uintptr_t satp = csr_read(CSR_SATP);
+    //     uintptr_t mepc_pa = get_pa((pte_t*)((satp & 0xFFFFFFFFFFF) << 12), HOSTOS_CTX->ctx_csr.mepc);
+    //     sbi_debug("MEPC: va=%lx, pa=%lx\n", HOSTOS_CTX->ctx_csr.mepc, mepc_pa);
+    //     debug_memdump(mepc_pa, 32);
+    // #endif
+
+    // dump_csr_context(HOSTOS_CTX);
+
+    // #ifdef EBI_DEBUG
+    //     mtvec = csr_read(CSR_MTVEC);
+    //     sbi_debug("After: mtvec=%lx\n", mtvec);
+    // #endif
 
 	enclaves[id].status = ENC_FREE;
 	// HOSTOS_CTX->status  = ENC_RUN;
