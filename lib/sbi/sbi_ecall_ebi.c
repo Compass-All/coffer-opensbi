@@ -52,7 +52,6 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         break;
 
     case SBI_EXT_EBI_EXIT:
-        sbi_debug("enclave %lu exit\n", regs->a0);
         ret = exit_enclave(regs);
         break;
 
@@ -136,8 +135,9 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         regs->a0 = csr_read(CSR_TIME); // cannot use ret (type int)
         break;
 
-    case SBI_EXT_EBI_DEBUG:
+    case 499: // deprecated
         sbi_debug(
+            "499 debug\n"
             "a0: 0x%lx\t""a1: 0x%lx\t""a2: 0x%lx\t""a3: 0x%lx\n",
             regs->a0, regs->a1, regs->a2, regs->a3
         );

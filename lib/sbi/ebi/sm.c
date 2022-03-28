@@ -388,9 +388,11 @@ inline int enter_enclave(struct sbi_trap_regs* regs)
 
 int exit_enclave(struct sbi_trap_regs* regs)
 {
-    uintptr_t id = regs->a0;
-    __unused uintptr_t ret_val = regs->a1; // TODO use message channel to deliver to host
+    uintptr_t ret_val = regs->a1;
     uint32_t hart_id = current_hartid();
+    uintptr_t id = enclave_on_core[hart_id];
+
+    sbi_debug("enclave 0x%lx exited\n", id);
     region_t regions_to_free[PMP_REGION_MAX];
     sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions, sizeof(regions_to_free));
     spin_lock(&enclave_lock);
