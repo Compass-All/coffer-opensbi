@@ -3,7 +3,7 @@
 
 #include "ebi_common.h"
 #include "region.h"
-#include <sbi/ebi/emod.h>
+#include <sbi/ebi/device.h>
 #include <sbi/ebi/message_channel.h>
 #include <sbi/riscv_atomic.h>
 #include <sbi/riscv_locks.h>
@@ -60,7 +60,7 @@ typedef struct {
     struct sbi_dlist entry;
 
     region_t mem_regions[PMP_REGION_MAX];
-    emod_t* avail_emod;
+    device_t* avail_device;
 
     message_channel_t tx_channel;
     message_channel_t rx_channel;

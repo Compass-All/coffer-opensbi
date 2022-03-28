@@ -53,4 +53,4 @@ libsbi-objs-y += ebi/memory/mempool.o
 # libsbi-objs-y += ebi/modmngr/md2.o
 libsbi-objs-y += ebi/message/message_channel.o
 libsbi-objs-y += ebi/iomngr/iomngr.o
-libsbi-objs-y += ebi/iomngr/emod.o
+libsbi-objs-y += ebi/iomngr/device.o

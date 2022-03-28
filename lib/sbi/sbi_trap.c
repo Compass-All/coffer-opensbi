@@ -262,8 +262,8 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     case CAUSE_FETCH_ACCESS:
     case CAUSE_LOAD_ACCESS:
     case CAUSE_STORE_ACCESS:
-        // If emod matched for enclave, add to waiting list and suspend
-        rc = match_emod_for_enclave(mtval, regs);
+        // If device matched for enclave, add to waiting list and suspend
+        rc = match_device_for_enclave(mtval, regs);
     default:
         /* If the trap came from S or U mode, redirect it there */
         trap.epc = regs->mepc;

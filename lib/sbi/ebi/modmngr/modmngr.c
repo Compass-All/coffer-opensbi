@@ -58,13 +58,13 @@ static void update_enclave_module_table(uint32_t cnt, extra_module_t *table,
 	uint32_t mod_id, uint8_t is_sharable, uintptr_t start_addr, uintptr_t size)
 {
 	// dummy module version
-	extra_module_t *emod = &table[cnt];
-	emod->id = mod_id;
-	emod->is_sharable = is_sharable;
-	emod->start_addr = start_addr;
-	emod->size = size;
+	extra_module_t *device = &table[cnt];
+	device->id = mod_id;
+	device->is_sharable = is_sharable;
+	device->start_addr = start_addr;
+	device->size = size;
 
-	emod->peripheral = get_module_peripheral(mod_id);
+	device->peripheral = get_module_peripheral(mod_id);
 }
 
 
