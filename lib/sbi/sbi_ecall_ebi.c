@@ -128,14 +128,6 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         ret = ebi_stop_listen(ectx, regs->a0);
         break;
 
-	case SBI_EXT_EBI_MODULE_REGISTER:
-		if (eid != 0) {
-			sbi_error("Please register in the host OS\n");
-			ret = SBI_ERR_INVALID_MODULE_REGISTER;
-		}
-		ret = extra_module_register(regs);
-		break;
-    
     case SBI_EXT_EBI_GET_TIME:
         regs->a0 = csr_read(CSR_TIME); // cannot use ret (type int)
         break;
