@@ -22,5 +22,7 @@
 		sbi_hart_hang();                                            \
 	} while (0)
 
+#define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
+
 #define EBI_OK 0
 #define EBI_ERROR -1

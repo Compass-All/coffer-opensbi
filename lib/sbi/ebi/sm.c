@@ -10,6 +10,7 @@
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
+#include <memory/page_table.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
 #define USR_ARG_SIZE 0x400UL
@@ -20,38 +21,6 @@ int enclave_on_core[NUM_CORES];
 spinlock_t enclave_lock, core_lock;
 
 extern char _base_start, _base_end;
-
-#ifdef EBI_DEBUG
-// deprecated, to be replaced
-uintptr_t get_pa(pte_t* root, uintptr_t va)
-{
-    uintptr_t l[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
-        (va & MASK_L0) >> 12 };
-    pte_t tmp_entry;
-    uintptr_t tmp;
-    int i = 0;
-    while (1) {
-        tmp_entry = root[l[i]];
-        if (!tmp_entry.pte_v) {
-            // sbi_error("Invalid\n");
-            return 0;
-        }
-        if ((tmp_entry.pte_r | tmp_entry.pte_w | tmp_entry.pte_x)) {
-            break;
-        }
-        tmp = tmp_entry.ppn << 12;
-        root = (pte_t*)(tmp);
-        i++;
-    }
-    if (i == 2)
-        return (tmp_entry.ppn << 12) | (va & 0xfff);
-    else if (i == 1)
-        return (tmp_entry.ppn >> 9) << 21 | (va & 0x1fffff);
-    else {
-        return 0;
-    }
-}
-#endif // EBI_DEBUG
 
 enclave_status_t get_enclave_status(uint64_t eid)
 {

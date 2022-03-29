@@ -94,18 +94,10 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         }
         break;
 
-    case SBI_EXT_EBI_MAP_REGISTER:
-        sbi_debug("SBI_EXT_EBI_MAP_REGISTER\n");
-        if (!regs->a0) {
-            sbi_error("Invalid ecall, check input\n");
-            ret = SBI_ERR_INVALID_PARAM;
-            return ret;
-        }
-        addr_record_t *record = (addr_record_t *)regs->a0;
-        ectx->pt_root_addr = record->pt_root_addr;
-        ectx->inverse_map_addr = record->inverse_map_addr;
-        ectx->lmap_offset_addr = record->lmap_offset_addr;
-        ectx->module_table_addr = record->module_table_addr;
+    case SBI_EXT_EBI_PAGE_TABLE_RECORD:
+        sbi_debug("SBI_EXT_EBI_PAGE_TABLE_RECORD\n");
+        sbi_debug("page table at 0x%lx\n", regs->a0);
+        ectx->page_table_offset = regs->a0;
         break;
 
     case SBI_EXT_EBI_PUTS:

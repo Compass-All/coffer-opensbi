@@ -8,6 +8,7 @@
 #include "region.h"
 #include "sm.h"
 #include <util/memory.h>
+#include <memory/page_table.h>
 
 // make sure these addresses are section aligned
 #define MEMORY_POOL_START 0x140000000
@@ -40,6 +41,8 @@ void free_partition_for_enclave(int eid);
 int partition_migration(uintptr_t src_pn, uintptr_t dst_pn);
 int copy_from_user(uintptr_t maddr, uintptr_t uaddr, uintptr_t size);
 void free_enclave_memory(enclave_ctx_t* ectx);
+
+paddr_t get_pa(pte_t *table_root, vaddr_t va);
 
 #ifdef EBI_DEBUG
 void debug_memdump(uintptr_t addr, size_t size);

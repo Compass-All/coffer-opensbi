@@ -59,14 +59,10 @@ typedef struct {
 
 	// physcial address and mapping
 	uintptr_t start_pa;
-	uintptr_t pt_root_addr;
-	uintptr_t inverse_map_addr;
-	uintptr_t lmap_offset_addr;
+	uintptr_t page_table_offset;
 
 	// PMP and secure I/O
 	region_t mem_regions[PMP_REGION_MAX];
-	uintptr_t module_table_addr;
-	uintptr_t module_cnt;
 	// peri_addr_t peri_list[PERI_NUM_MAX];
 	uint8_t peri_cnt;
 
