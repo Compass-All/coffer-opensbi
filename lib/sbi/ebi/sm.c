@@ -9,8 +9,6 @@
 #include <sbi/sbi_ecall.h>
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_string.h>
-#include <sbi/ebi/mod_table.h>
-#include <sbi/ebi/modmngr.h>
 #include <sbi/sbi_unpriv.h>
 
 #define HOSTOS_CTX (&hostos_ctx[current_hartid()])
@@ -223,8 +221,6 @@ int init_sm(void)
         enclaves[i].status = ENC_FREE;
     SPIN_LOCK_INIT(&enclave_lock);
     SPIN_LOCK_INIT(&core_lock);
-    SPIN_LOCK_INIT(&share_module_lock);
-    SPIN_LOCK_INIT(&nonshare_module_lock);
 
     init_memory_pool();
 
@@ -243,8 +239,6 @@ int init_sm(void)
         return rc;
     }
     ipi_ebi_resume_event = rc;
-
-    extra_module_init();
 
     sbi_debug("enclaves init successfully!\n");
     return 0;
@@ -517,8 +511,6 @@ uintptr_t resume_enclave(uintptr_t eid, struct sbi_trap_regs* regs)
 
 // Message
 
-
-
 int ebi_listen_message(
 	enclave_ctx_t *ectx,
 	u64 sender_eid,
@@ -580,4 +572,10 @@ int ebi_stop_listen(enclave_ctx_t *ectx, u64 sender_eid)
 		clear_channel(&ectx->rx_channel);
 	}
 	return 0;
+}
+
+void panic(const char *panic_message)
+{
+    sbi_error("%s", panic_message);
+    while (1);
 }

@@ -2,7 +2,6 @@
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
-#include <sbi/ebi/modmngr.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_ecall.h>
