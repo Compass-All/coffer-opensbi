@@ -54,11 +54,13 @@ typedef struct {
 	// uintptr_t mem_size;
 	uintptr_t eapp_start;
 	size_t eapp_size;
+	uintptr_t payload_start_pa_ptr;
 	uintptr_t eapp_param;
 	uintptr_t usr_ctx[CTX_INDEX_MAX];
 
 	// physcial address and mapping
 	uintptr_t start_pa;
+	uintptr_t emod_manager_start_pa_ptr;
 	uintptr_t page_table_offset;
 
 	// PMP and secure I/O

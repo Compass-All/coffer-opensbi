@@ -94,10 +94,14 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         }
         break;
 
-    case SBI_EXT_EBI_PAGE_TABLE_RECORD:
-        sbi_debug("SBI_EXT_EBI_PAGE_TABLE_RECORD\n");
-        sbi_debug("page table at 0x%lx\n", regs->a0);
+    case SBI_EXT_EBI_ADDR_RECORD:
+        sbi_debug("SBI_EXT_EBI_ADDR_RECORD\n");
+        sbi_debug("page_table_offset: 0x%lx\n", regs->a0);
+        sbi_debug("emod_manager_start_pa_ptr: 0x%lx\n", regs->a1);
+        sbi_debug("payload_start_pa_ptr: 0x%lx\n", regs->a2);
         ectx->page_table_offset = regs->a0;
+        ectx->emod_manager_start_pa_ptr = regs->a1;
+        ectx->payload_start_pa_ptr = regs->a2;
         break;
 
     case SBI_EXT_EBI_PUTS:
