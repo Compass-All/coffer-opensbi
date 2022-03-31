@@ -204,11 +204,6 @@ GENFLAGS	+=	$(libsbiutils-genflags-y)
 GENFLAGS	+=	$(platform-genflags-y)
 GENFLAGS	+=	$(firmware-genflags-y)
 
-# For customized modules
-GENFLAGS	+=  -DMOD_NONSHARE_DUMMY_HASH=$(shell cat ../build/emodules/drv_dummy/drv_dummy.md2)
-GENFLAGS	+=  -DMOD_NONSHARE_UART_HASH=$(shell cat ../build/emodules/drv_console/drv_console.md2)
-GENFLAGS	+=  -DMOD_NONSHARE_MMC_HASH=$(shell cat ../build/emodules/drv_mmc/drv_mmc.md2)
-
 CFLAGS		=	-g -Wall -Werror -ffreestanding -nostdlib -fno-strict-aliasing -O2
 CFLAGS		+=	-fno-omit-frame-pointer -fno-optimize-sibling-calls
 CFLAGS		+=	-mno-save-restore -mstrict-align
