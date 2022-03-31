@@ -6,7 +6,8 @@
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/memutil.h>
 #include <util/gnu_attribute.h>
-#include <sbi/ebi/sm.h>
+#include <sbi/riscv_encoding.h>
+#include <sbi/sbi_system.h>
 
 typedef struct {
 	u64	eid;
@@ -39,15 +40,15 @@ typedef struct {
 
 	// general purpose registers
 	u64 regs[CTX_INDEX_MAX];
-} enclave_ctx_t;
+} enclave_context_t;
 
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
 
-enclave_desc_t	enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
-enclave_ctx_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
-enclave_ctx_t	host_ctx[NUM_CORES];			// host context. one for each core
-u64				enclave_on_core[NUM_CORES];		// a table of eid
+enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
+enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
+enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
+u64					hartid_to_eid[NUM_CORES];		// a table of eid
 
 
 // invoked only once during boot
@@ -59,7 +60,7 @@ __unused void init_enclave_desc()
 			.status = ENCLAVE_FREE,
 			.hartid = HARTID_OFF_CORE
 		};
-		SPIN_LOCK_INIT(&enclave_desc.lock);
+		SPIN_LOCK_INIT(&enclave_desc[i].lock);
 	}
 }
 
@@ -134,6 +135,41 @@ static u64 allocate_free_eid()
 		sbi_error("No free enclave!\n");
 
 	return free_eid;
+}
+
+static enclave_context_t get_init_context(u64 mepc)
+{
+	u64 mstatus = MSTATUS_FS
+		| (1UL << MSTATUS_SPP_SHIFT)	// mpp set to s mode
+		| MSTATUS_SIE;
+	show(mstatus);
+
+	u64 medeleg = CAUSE_FETCH_ACCESS	// pmp x
+		| CAUSE_LOAD_ACCESS				// pmp r
+		| CAUSE_STORE_ACCESS			// pmp w
+		| CAUSE_USER_ECALL
+		| CAUSE_SUPERVISOR_ECALL;
+
+	// temporarily zero. need to be set for interrupt isolation
+	u64 mideleg = 0UL;
+
+	u64 sstatus = SSTATUS_FS;
+
+	return (enclave_context_t) {
+		.mepc		= mepc,
+		.mstatus 	= mstatus,
+		.medeleg	= medeleg,
+		.mideleg	= mideleg,
+
+		.sepc		= 0UL,
+		.sstatus	= sstatus,
+		.satp		= 0UL,
+		.stvec		= 0UL,
+		.sie		= 0UL,
+		.sscratch	= 0UL,
+
+		.regs		= { 0UL }
+	};
 }
 
 __unused static u64 create_enclave()

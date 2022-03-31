@@ -17,6 +17,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_ipi.h>
 #include <sbi/sbi_init.h>
+#include <sbi/ebi/ebi_common.h>
 
 bool sbi_system_reset_supported(u32 reset_type, u32 reset_reason)
 {
@@ -53,4 +54,10 @@ void __noreturn sbi_system_reset(u32 reset_type, u32 reset_reason)
 
 	/* If platform specific reset did not work then do sbi_exit() */
 	sbi_exit(scratch);
+}
+
+void __noreturn panic(const char *panic_message)
+{
+    sbi_error("%s", panic_message);
+    while (1);
 }
