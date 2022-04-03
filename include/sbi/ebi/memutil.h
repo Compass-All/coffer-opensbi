@@ -18,8 +18,7 @@
 // #define MEMORY_POOL_SIZE 0x30000000
 // #endif
 // #define MEMORY_POOL_END (MEMORY_POOL_SIZE + MEMORY_POOL_START)
-// #define MEMORY_POOL_PARTITION_NUM \
-//     ((MEMORY_POOL_END - MEMORY_POOL_START) >> PARTITION_SHIFT)
+// #define MEMORY_POOL_PARTITION_NUM ((MEMORY_POOL_END - MEMORY_POOL_START) >> PARTITION_SHIFT)
 
 // typedef struct {
 //     uintptr_t pn; // partition number

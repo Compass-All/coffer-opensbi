@@ -8,6 +8,8 @@
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_version.h>
 
+#include <sbi/ebi/enclave.h>
+
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
     unsigned long           funcid,
@@ -20,6 +22,7 @@ static int sbi_ecall_ebi_handler(
 
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
+        ret = ebi_create_handler(regs);
         break;
 
     case SBI_EXT_EBI_ENTER:

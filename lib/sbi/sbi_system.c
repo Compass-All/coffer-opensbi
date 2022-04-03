@@ -17,7 +17,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_ipi.h>
 #include <sbi/sbi_init.h>
-#include <sbi/ebi/ebi_common.h>
+#include <sbi/ebi/ebi_debug.h>
 
 bool sbi_system_reset_supported(u32 reset_type, u32 reset_reason)
 {

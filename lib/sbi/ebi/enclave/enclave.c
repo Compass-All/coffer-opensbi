@@ -8,6 +8,10 @@
 #include <util/gnu_attribute.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/sbi_system.h>
+#include <memory/memory.h>
+#include <sbi/sbi_string.h>
+#include <enclave/eid.h>
+#include <sbi/riscv_asm.h>
 
 typedef struct {
 	u64	eid;
@@ -18,7 +22,7 @@ typedef struct {
 #define ENCLAVE_IDLE	3	// suspended
 	u8	status;
 
-#define HARTID_OFF_CORE	-1
+#define HARTID_OFFLINE	-1
 	int	hartid;
 	spinlock_t lock;
 } enclave_desc_t;
@@ -52,19 +56,19 @@ u64					hartid_to_eid[NUM_CORES];		// a table of eid
 
 
 // invoked only once during boot
-__unused void init_enclave_desc()
+void init_enclave_desc()
 {
 	for (u64 i = 0; i <= NUM_ENCLAVE; i++) {
 		enclave_desc[i] = (enclave_desc_t) {
 			.eid 	= i,
 			.status = ENCLAVE_FREE,
-			.hartid = HARTID_OFF_CORE
+			.hartid = HARTID_OFFLINE
 		};
 		SPIN_LOCK_INIT(&enclave_desc[i].lock);
 	}
 }
 
-static u8 get_enclave_status(u64 eid)
+__unused static u8 get_enclave_status(u64 eid)
 {
 	u8 status;
 
@@ -88,7 +92,7 @@ static void set_enclave_status(u64 eid, u8 status)
 	spin_unlock(&enclave_desc[eid].lock);	
 }
 
-static u8 get_enclave_hartid(u64 eid)
+__unused static u8 get_enclave_hartid(u64 eid)
 {
 	u8 hartid;
 
@@ -102,7 +106,7 @@ static u8 get_enclave_hartid(u64 eid)
 	return hartid;
 }
 
-static void set_enclave_hartid(u64 eid, u8 hartid)
+static void set_enclave_hartid(u64 eid, int hartid)
 {
 	if (eid > NUM_ENCLAVE)
 		panic("invalid eid\n");
@@ -137,6 +141,7 @@ static u64 allocate_free_eid()
 	return free_eid;
 }
 
+__attribute__ ((pure))
 static enclave_context_t get_init_context(u64 mepc)
 {
 	u64 mstatus = MSTATUS_FS
@@ -155,36 +160,197 @@ static enclave_context_t get_init_context(u64 mepc)
 
 	u64 sstatus = SSTATUS_FS;
 
-	return (enclave_context_t) {
-		.mepc		= mepc,
-		.mstatus 	= mstatus,
-		.medeleg	= medeleg,
-		.mideleg	= mideleg,
+	enclave_context_t init_context;
 
-		.sepc		= 0UL,
-		.sstatus	= sstatus,
-		.satp		= 0UL,
-		.stvec		= 0UL,
-		.sie		= 0UL,
-		.sscratch	= 0UL,
+	init_context.mepc		= mepc;
+	init_context.mstatus 	= mstatus;
+	init_context.medeleg	= medeleg;
+	init_context.mideleg	= mideleg;
 
-		.regs		= { 0UL }
-	};
+	init_context.sepc		= 0UL;
+	init_context.sstatus	= sstatus;
+	init_context.satp		= 0UL;
+	init_context.stvec		= 0UL;
+	init_context.sie		= 0UL;
+	init_context.sscratch	= 0UL;
+
+	sbi_memset(
+		&init_context.regs,
+		0,
+		sizeof(init_context.regs)
+	);
+
+	return init_context;
 }
 
-__unused static u64 create_enclave()
+// tmp
+static paddr_t alloc_partitions_for_enclave()
 {
-	u64 eid = allocate_free_eid();
+	const paddr_t base = 0x140000000UL;
+	static usize count = 0;
+	return base + PARTITION_SIZE * count++;
+}
+
+static void load_smode_payload(paddr_t dest_paddr)
+{
 	extern u8 _base_start, _base_end; // emod_manager.bin start and end pa
 	paddr_t emod_manager_copy_start = (paddr_t)&_base_start,
 		emod_manager_copy_end = (paddr_t)&_base_end;
-	usize emod_manager_size = emod_manager_copy_end - emod_manager_copy_start;
-	paddr_t enclave_pa_start;
+	usize emod_manager_size =
+		emod_manager_copy_end - emod_manager_copy_start;
 
-	if (eid == 0) {
-		sbi_error("no free enclave\n");
-		return 0;
+	sbi_memcpy(
+		(u8 *)dest_paddr,
+		(u8 *)emod_manager_copy_start,
+		emod_manager_size
+	);
+}
+
+static enclave_context_t *get_context_by_eid(u64 eid)
+{
+	if (eid == HOST_EID) {
+		sbi_debug("host os context\n");
+		u32 hart_id = current_hartid();
+ 		show(hart_id);
+		return &host_ctx[hart_id];
+	} else {
+		if (eid > NUM_ENCLAVE)
+			panic("Invalid eid\n");
+		sbi_debug("enclave 0x%lx context\n", eid);
+		show(eid);
+		return &enclave_ctx[eid];
 	}
+}
 
-	
+static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	sbi_debug("Saving umode context\n");
+	enclave_context_t *context = get_context_by_eid(eid);
+	sbi_memcpy(
+		context->regs,
+		regs,
+		EAPP_CTX_SIZE
+	);
+}
+
+static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	sbi_debug("Restoring umode context\n");
+	enclave_context_t *context = get_context_by_eid(eid);
+	sbi_memcpy(
+		regs,
+		context->regs,
+		EAPP_CTX_SIZE
+	);
+}
+
+static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	sbi_debug("Saving csr context\n");
+	enclave_context_t *context = get_context_by_eid(eid);
+
+	context->mepc		= regs->mepc + 4;
+	context->mstatus	= regs->mstatus;
+	context->medeleg	= csr_read(CSR_MEDELEG);
+	context->mideleg	= csr_read(CSR_MIDELEG);
+
+	context->sepc		= csr_read(CSR_SEPC);
+	context->sstatus	= csr_read(CSR_SSTATUS);
+	context->satp		= csr_read(CSR_SATP);
+	context->stvec		= csr_read(CSR_STVEC);
+	context->sie		= csr_read(CSR_SIE);
+	context->sscratch	= csr_read(CSR_SSCRATCH);
+}
+
+static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	sbi_debug("Restoring csr context\n");
+	enclave_context_t *context = get_context_by_eid(eid);
+
+	regs->mepc		= context->mepc - 4;
+	regs->mstatus	= context->mstatus;
+	csr_write(CSR_MEDELEG, 	context->medeleg);
+	csr_write(CSR_MIDELEG, 	context->mideleg);
+
+	csr_write(CSR_SEPC, 	context->sepc);
+	csr_write(CSR_SSTATUS, 	context->sstatus);
+	csr_write(CSR_SATP, 	context->satp);
+	csr_write(CSR_STVEC, 	context->stvec);
+	csr_write(CSR_SIE, 		context->sie);
+	csr_write(CSR_SSCRATCH, context->sscratch);
+}
+
+static void save_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	save_umode_context(eid, regs);
+	save_csr_context(eid, regs);
+}
+
+static void restore_context(u64 eid, struct sbi_trap_regs *regs)
+{
+	restore_umode_context(eid, regs);
+	restore_csr_context(eid, regs);
+}
+
+static void enclave_switch(
+	u64 last_eid,
+	u64 next_eid,
+	struct sbi_trap_regs *regs)
+{
+	u32 hart_id = current_hartid();
+
+	save_context(last_eid, regs);
+	restore_context(next_eid, regs);
+
+	// pmp_switch();
+
+	// TODO: consider multi-core cases
+	hartid_to_eid[hart_id] = next_eid;
+
+	set_enclave_hartid(last_eid, HARTID_OFFLINE);
+	set_enclave_hartid(next_eid, hart_id);
+}
+
+/** allocate eid, allocate primary partition
+ * load s mode payload (emod_manager),
+ * set initial context
+*/
+static u64 create_enclave()
+{
+	u64 eid = allocate_free_eid();
+	paddr_t enclave_pa_start;
+	enclave_context_t *context;
+
+	if (eid == 0)
+		panic("no free enclave!\n");
+
+	show(eid);
+
+	enclave_pa_start = alloc_partitions_for_enclave();
+	show(enclave_pa_start);
+
+	load_smode_payload(enclave_pa_start);
+
+	context = get_context_by_eid(eid);
+	*context = get_init_context(enclave_pa_start);
+
+	set_enclave_status(eid, ENCLAVE_INIT);
+
+	return eid;
+}
+
+int ebi_create_handler(struct sbi_trap_regs* regs)
+{
+	u32 hartid = current_hartid();
+	u64 current_eid = hartid_to_eid[hartid];
+
+	if (current_eid != HOST_EID)
+		panic("Error: enclaves must be created from host!\n");
+
+	u64 eid = create_enclave();
+	show(eid);
+
+	enclave_switch(HOST_EID, eid, regs);
+
+	return (int)eid;
 }

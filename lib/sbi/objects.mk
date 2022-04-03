@@ -44,6 +44,7 @@ libsbi-objs-y += sbi_expected_trap.o
 
 libsbi-objs-y += sbi_ecall_ebi.o
 libsbi-objs-y += ebi/sm.o
+libsbi-objs-y += ebi/enclave/enclave.o
 # libsbi-objs-y += ebi/pmp.o
 # libsbi-objs-y += ebi/ipi.o
 # libsbi-objs-y += ebi/memory/memngr.o

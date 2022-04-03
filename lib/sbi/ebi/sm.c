@@ -1,7 +1,9 @@
 #include <sbi/ebi/sm.h>
+#include <sbi/ebi/enclave.h>
 
 int init_sm()
 {
+	init_enclave_desc();
 	return 0;
 }
 
