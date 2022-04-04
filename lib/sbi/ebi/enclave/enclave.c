@@ -12,6 +12,7 @@
 #include <sbi/sbi_string.h>
 #include <enclave/eid.h>
 #include <sbi/riscv_asm.h>
+#include <sbi/sbi_unpriv.h>
 
 typedef struct {
 	u64	eid;
@@ -52,6 +53,11 @@ typedef struct {
 	usize	smode_payload_size;
 } boot_info_t;
 
+typedef struct {
+	paddr_t umode_payload_pa_start;
+	usize	umode_payload_size;
+} load_info_t;
+
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
 
@@ -74,7 +80,7 @@ void init_enclave_desc()
 	}
 }
 
-__unused static u8 get_enclave_status(u64 eid)
+static u8 get_enclave_status(u64 eid)
 {
 	u8 status;
 
@@ -184,7 +190,7 @@ static enclave_context_t get_init_context(u64 mepc)
 }
 
 // tmp
-static paddr_t alloc_partitions_for_enclave()
+static paddr_t alloc_partitions_for_enclave(u64 eid)
 {
 	const paddr_t base = 0x14C400000UL;
 	static usize count = 0;
@@ -384,7 +390,7 @@ static boot_info_t create_enclave()
 
 	show(eid);
 
-	enclave_pa_start = alloc_partitions_for_enclave();
+	enclave_pa_start = alloc_partitions_for_enclave(eid);
 	show(enclave_pa_start);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
@@ -401,9 +407,109 @@ static boot_info_t create_enclave()
 	};
 }
 
-static void enter_enclave(u64 eid)
+// tmp
+static int copy_from_user(
+	uintptr_t maddr,
+	uintptr_t uaddr,
+	uintptr_t size
+)
 {
-	return;
+    struct sbi_trap_info _;
+    while (size > 0) {
+        if (size >= 8) {
+            *(uint64_t*)maddr = sbi_load_u64((uint64_t*)uaddr, &_);
+            maddr += 8;
+            uaddr += 8;
+            size -= 8;
+        } else if (size >= 4) {
+            *(uint32_t*)maddr = sbi_load_u32((uint32_t*)uaddr, &_);
+            maddr += 4;
+            uaddr += 4;
+            size -= 4;
+        } else if (size >= 2) {
+            *(uint16_t*)maddr = sbi_load_u16((uint16_t*)uaddr, &_);
+            maddr += 2;
+            uaddr += 2;
+            size -= 2;
+        } else {
+            *(uint8_t*)maddr = sbi_load_u8((uint8_t*)uaddr, &_);
+            ++maddr;
+            ++uaddr;
+            --size;
+        }
+        if (_.cause) {
+            sbi_error("Copy failed at 0x%lx\n", maddr);
+            return EBI_ERROR;
+        }
+    }
+    return 0;
+}
+
+/** allocate secondary partition,
+ * load u mode payload (ELF),
+ * copy argv
+ */
+static load_info_t enter_enclave(
+	u64 	eid,
+	u64		argc,
+	vaddr_t argv,
+	vaddr_t umode_payload_host_va,
+	usize	umode_payload_size
+)
+{
+	paddr_t umode_payload_pa_start;
+	paddr_t umode_arg_addr;
+	struct sbi_trap_info dummy_trap;
+
+	u8 status;
+	if ( (status = get_enclave_status(eid)) != ENCLAVE_IDLE ) {
+		show(status);
+		panic("Error: Enclave not in idle state!\n");
+	}
+
+	show(argc);
+	show(argv);
+	show(umode_payload_host_va);
+	show(umode_payload_size);
+
+	umode_payload_pa_start = alloc_partitions_for_enclave(eid);
+	show(umode_payload_pa_start);
+
+	copy_from_user(
+		umode_payload_pa_start,
+		umode_payload_host_va,
+		umode_payload_size
+	);
+
+	umode_arg_addr = PAGE_UP(
+		umode_payload_pa_start + umode_payload_size
+	);
+	show(umode_arg_addr);
+
+	u64 *host_pointer = (u64 *)argv;
+	u8	*enclave_arg_ptr = (u8 *)umode_arg_addr;
+	for (int i = 0; i < argc; i++) {
+		show(i);
+
+		vaddr_t argv_i = sbi_load_u64(host_pointer, &dummy_trap);
+		show(argv_i);
+
+		u8 *ptr = (u8 *)argv_i;
+		u8 value;
+		do {
+			value = sbi_load_u8(ptr++, &dummy_trap);
+			*enclave_arg_ptr++ = value;
+		} while (value);
+
+		host_pointer++;
+	}
+
+	set_enclave_status(eid, ENCLAVE_RUN);
+
+	return (load_info_t) {
+		.umode_payload_pa_start = umode_payload_pa_start,
+		.umode_payload_size		= umode_payload_size
+	};
 }
 
 static void suspend_enclave(u64 eid)
@@ -411,7 +517,7 @@ static void suspend_enclave(u64 eid)
 	set_enclave_status(eid, ENCLAVE_IDLE);
 }
 
-static void resume_enclave(u64 eid)
+__unused static void resume_enclave(u64 eid)
 {
 	set_enclave_status(eid, ENCLAVE_RUN);
 }
@@ -440,9 +546,40 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
  * a0: eid
  * a1: argc
  * a2: argv
+ * a3: umode_payload_host_va
+ * a4: umode_payload_size
  */
 int ebi_enter_handler(struct sbi_trap_regs* regs)
 {
+	u64		eid 	= regs->a0;
+	u64		argc 	= regs->a1;
+	vaddr_t	argv	= regs->a2;
+	vaddr_t umode_payload_host_va 	= regs->a3;
+	usize	umode_payload_host_size	= regs->a4;
+
+	u32 hartid = current_hartid();
+	u64 current_eid = hartid_to_eid[hartid];
+
+	if (current_eid != HOST_EID)
+		panic("Error: enclaves must be entered from host!\n");
+
+	load_info_t load_info = enter_enclave(
+		eid,
+		argc,
+		argv,
+		umode_payload_host_va,
+		umode_payload_host_size
+	);
+	show(load_info.umode_payload_pa_start);
+	show(load_info.umode_payload_size);
+
+	enclave_switch(HOST_EID, eid, regs);
+
+	regs->a0 = load_info.umode_payload_pa_start;
+	regs->a1 = load_info.umode_payload_size;
+
+	show(regs->a0);
+	show(regs->a1);
 
 	return 0;
 }
@@ -455,8 +592,15 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	if (current_eid == HOST_EID)
 		panic("Error: host cannot be suspended!\n");
 
+	u8 status = get_enclave_status(current_eid);
+	if (status != ENCLAVE_RUN && status != ENCLAVE_INIT)
+		panic("Error: Enclave not running!\n");
+
 	suspend_enclave(current_eid);
 	enclave_switch(current_eid, HOST_EID, regs);
+
+	if (status == ENCLAVE_INIT)
+		regs->a0 = current_eid;
 
 	return 0;
 }
