@@ -19,9 +19,11 @@ static int sbi_ecall_ebi_handler(
 )
 {
     int ret = 0;
+    show(funcid);
 
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
+        sbi_debug("SBI_EXT_EBI_CREATE\n");
         ret = ebi_create_handler(regs);
         break;
 

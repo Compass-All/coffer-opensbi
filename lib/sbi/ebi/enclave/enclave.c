@@ -141,19 +141,13 @@ static u64 allocate_free_eid()
 	return free_eid;
 }
 
-__attribute__ ((pure))
 static enclave_context_t get_init_context(u64 mepc)
 {
 	u64 mstatus = MSTATUS_FS
 		| (1UL << MSTATUS_SPP_SHIFT)	// mpp set to s mode
 		| MSTATUS_SIE;
-	show(mstatus);
 
-	u64 medeleg = CAUSE_FETCH_ACCESS	// pmp x
-		| CAUSE_LOAD_ACCESS				// pmp r
-		| CAUSE_STORE_ACCESS			// pmp w
-		| CAUSE_USER_ECALL
-		| CAUSE_SUPERVISOR_ECALL;
+	u64 medeleg = 0; // all traps in m mode
 
 	// temporarily zero. need to be set for interrupt isolation
 	u64 mideleg = 0UL;
@@ -280,16 +274,52 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	csr_write(CSR_SSCRATCH, context->sscratch);
 }
 
+// debug
+__unused void dump_enclave_context(u64 eid)
+{
+	enclave_context_t *context = get_context_by_eid(eid);
+
+	show(eid);
+
+	sbi_debug("csr context:\n");
+	show(context->mepc);
+	show(context->mstatus);
+	show(context->medeleg);
+	show(context->mideleg);
+
+	show(context->sepc);
+	show(context->sstatus);
+	show(context->satp);
+	show(context->stvec);
+	show(context->sie);
+	show(context->sscratch);
+
+#ifdef EBI_DEBUG
+	sbi_printf("register dump:\n");
+	for (int i = 1; i < CTX_INDEX_MAX; i++) {
+		sbi_printf("x%d:\t0x%016lx\t", i, context->regs[i]);
+
+		if (i % 3 == 0)
+			sbi_printf("\n");
+	}
+	sbi_printf("\n");
+#endif
+}
+
 static void save_context(u64 eid, struct sbi_trap_regs *regs)
 {
 	save_umode_context(eid, regs);
 	save_csr_context(eid, regs);
+
+	dump_enclave_context(eid);
 }
 
 static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 {
 	restore_umode_context(eid, regs);
 	restore_csr_context(eid, regs);
+
+	dump_enclave_context(eid);
 }
 
 static void enclave_switch(
@@ -309,6 +339,23 @@ static void enclave_switch(
 
 	set_enclave_hartid(last_eid, HARTID_OFFLINE);
 	set_enclave_hartid(next_eid, hart_id);
+}
+
+// debug, tmp
+__unused static void hexdump(paddr_t addr, usize len)
+{
+#ifdef EBI_DEBUG
+	const u8 group_size = 4;
+	u32 *ptr = (u32 *)addr;
+	for (int i = 0; i < len; i += group_size * sizeof(u32),
+		ptr += group_size) {
+
+		sbi_printf("%p:\t", ptr);
+		for (int j = 0; j < group_size - 1; j++)
+			sbi_printf("0x%08x\t", ptr[j]);
+		sbi_printf("0x%08x\n", ptr[group_size - 1]);
+	}
+#endif
 }
 
 /** allocate eid, allocate primary partition
