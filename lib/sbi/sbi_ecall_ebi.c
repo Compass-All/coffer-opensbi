@@ -28,15 +28,21 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_ENTER:
+        sbi_debug("SBI_EXT_EBI_ENTER\n");
+        ret = ebi_enter_handler(regs);
         break;
 
     case SBI_EXT_EBI_EXIT:
         break;
 
     case SBI_EXT_EBI_SUSPEND:
+        sbi_debug("SBI_EXT_EBI_SUSPEND\n");
+        ret = ebi_suspend_handler(regs);
         break;
 
     case SBI_EXT_EBI_RESUME:
+        sbi_debug("SBI_EXT_EBI_RESUME\n");
+        ret = ebi_resume_handler(regs);
         break;
 
     case SBI_EXT_EBI_MEM_ALLOC:

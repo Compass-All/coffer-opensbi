@@ -5,3 +5,6 @@
 
 void init_enclave_desc();
 int ebi_create_handler(struct sbi_trap_regs* regs);
+int ebi_enter_handler(struct sbi_trap_regs* regs);
+int ebi_suspend_handler(struct sbi_trap_regs* regs);
+int ebi_resume_handler(struct sbi_trap_regs* regs);

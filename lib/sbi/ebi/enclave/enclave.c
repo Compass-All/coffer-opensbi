@@ -46,6 +46,12 @@ typedef struct {
 	u64 regs[CTX_INDEX_MAX];
 } enclave_context_t;
 
+typedef struct {
+	u64		eid;
+	paddr_t smode_payload_pa_start;
+	usize	smode_payload_size;
+} boot_info_t;
+
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
 
@@ -185,7 +191,7 @@ static paddr_t alloc_partitions_for_enclave()
 	return base + PARTITION_SIZE * count++;
 }
 
-static void load_smode_payload(paddr_t dest_paddr)
+static usize load_smode_payload(paddr_t dest_paddr)
 {
 	extern u8 _base_start, _base_end; // emod_manager.bin start and end pa
 	paddr_t emod_manager_copy_start = (paddr_t)&_base_start,
@@ -198,6 +204,8 @@ static void load_smode_payload(paddr_t dest_paddr)
 		(u8 *)emod_manager_copy_start,
 		emod_manager_size
 	);
+
+	return emod_manager_size;
 }
 
 static enclave_context_t *get_context_by_eid(u64 eid)
@@ -337,8 +345,10 @@ static void enclave_switch(
 	// TODO: consider multi-core cases
 	hartid_to_eid[hart_id] = next_eid;
 
-	set_enclave_hartid(last_eid, HARTID_OFFLINE);
-	set_enclave_hartid(next_eid, hart_id);
+	if (last_eid != HOST_EID)
+		set_enclave_hartid(last_eid, HARTID_OFFLINE);
+	if (next_eid != HOST_EID)
+		set_enclave_hartid(next_eid, hart_id);
 }
 
 // debug, tmp
@@ -362,10 +372,11 @@ __unused static void hexdump(paddr_t addr, usize len)
  * load s mode payload (emod_manager),
  * set initial context
 */
-static u64 create_enclave()
+static boot_info_t create_enclave()
 {
 	u64 eid = allocate_free_eid();
 	paddr_t enclave_pa_start;
+	usize	smode_payload_size;
 	enclave_context_t *context;
 
 	if (eid == 0)
@@ -376,14 +387,33 @@ static u64 create_enclave()
 	enclave_pa_start = alloc_partitions_for_enclave();
 	show(enclave_pa_start);
 
-	load_smode_payload(enclave_pa_start);
+	smode_payload_size = load_smode_payload(enclave_pa_start);
 
 	context = get_context_by_eid(eid);
 	*context = get_init_context(enclave_pa_start);
 
 	set_enclave_status(eid, ENCLAVE_INIT);
 
-	return eid;
+	return (boot_info_t) {
+		.eid 					= eid,
+		.smode_payload_pa_start	= enclave_pa_start,
+		.smode_payload_size		= smode_payload_size
+	};
+}
+
+static void enter_enclave(u64 eid)
+{
+	return;
+}
+
+static void suspend_enclave(u64 eid)
+{
+	set_enclave_status(eid, ENCLAVE_IDLE);
+}
+
+static void resume_enclave(u64 eid)
+{
+	set_enclave_status(eid, ENCLAVE_RUN);
 }
 
 int ebi_create_handler(struct sbi_trap_regs* regs)
@@ -394,10 +424,44 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be created from host!\n");
 
-	u64 eid = create_enclave();
-	show(eid);
+	boot_info_t boot_info = create_enclave();
+	show(boot_info.eid);
 
-	enclave_switch(HOST_EID, eid, regs);
+	enclave_switch(HOST_EID, boot_info.eid, regs);
 
-	return (int)eid;
+	regs->a0 = boot_info.eid;
+	regs->a1 = boot_info.smode_payload_pa_start;
+	regs->a2 = boot_info.smode_payload_size;
+
+	return 0;
+}
+
+/**
+ * a0: eid
+ * a1: argc
+ * a2: argv
+ */
+int ebi_enter_handler(struct sbi_trap_regs* regs)
+{
+
+	return 0;
+}
+
+int ebi_suspend_handler(struct sbi_trap_regs* regs)
+{
+	u32 hartid = current_hartid();
+	u64 current_eid = hartid_to_eid[hartid];
+
+	if (current_eid == HOST_EID)
+		panic("Error: host cannot be suspended!\n");
+
+	suspend_enclave(current_eid);
+	enclave_switch(current_eid, HOST_EID, regs);
+
+	return 0;
+}
+
+int ebi_resume_handler(struct sbi_trap_regs* regs)
+{
+	return 0;
 }
