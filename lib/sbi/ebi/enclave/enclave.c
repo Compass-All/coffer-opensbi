@@ -144,7 +144,7 @@ static u64 allocate_free_eid()
 static enclave_context_t get_init_context(u64 mepc)
 {
 	u64 mstatus = MSTATUS_FS
-		| (1UL << MSTATUS_SPP_SHIFT)	// mpp set to s mode
+		| (1UL << MSTATUS_MPP_SHIFT)	// mpp set to s mode
 		| MSTATUS_SIE;
 
 	u64 medeleg = 0; // all traps in m mode
@@ -180,7 +180,7 @@ static enclave_context_t get_init_context(u64 mepc)
 // tmp
 static paddr_t alloc_partitions_for_enclave()
 {
-	const paddr_t base = 0x140000000UL;
+	const paddr_t base = 0x14C400000UL;
 	static usize count = 0;
 	return base + PARTITION_SIZE * count++;
 }
