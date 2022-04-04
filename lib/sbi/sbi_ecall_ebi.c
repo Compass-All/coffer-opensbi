@@ -62,8 +62,8 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 
     case SBI_EXT_EBI_RESUME:
         sbi_debug("resume enclave %lu\n", regs->a0);
-        if (eid != 0) {
-            sbi_error("should call resume from Linux\n");
+        if (eid != regs->a0) {
+            sbi_error("Trying to resume #%lu when #%lu is on hart!\n", eid, regs->a0);
             break;
         }
         // TODO(resume enclave on current core?)

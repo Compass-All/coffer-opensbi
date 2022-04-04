@@ -5,6 +5,8 @@
 #include <types.h>
 
 typedef struct {
+    uint64_t id;
+
     paddr_t pa_start;
     size_t size;
 
@@ -16,7 +18,7 @@ typedef struct {
 
 struct sbi_dlist* get_device_list(void);
 int device_register(device_t* device);
-device_t* find_matching_device(ulong addr);
+device_t* find_matching_device(paddr_t pa);
 int device_init(void);
 
 #endif

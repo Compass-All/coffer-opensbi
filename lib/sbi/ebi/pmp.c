@@ -1,10 +1,9 @@
 #include "memory/mempool.h"
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
-#include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
 
-#define PMP_DISABLED_FOR_TEST
+// #define PMP_DISABLED_FOR_TEST
 
 #define IDX_TO_ADDR_CSR(n) (CSR_PMPADDR0 + (n))
 
@@ -49,21 +48,29 @@ static void pmp_clear(void)
 void pmp_switch(enclave_t* enc)
 {
 #ifndef PMP_DISABLED_FOR_TEST
-    int i;
+    int i = 0;
     pmp_clear();
     if (!enc) {
         PMP_SET_IDX(0, -1, PMP_ENABLE, TOR);
-        PMP_SET_IDX(1, MEMORY_POOL_START, PMP_DISABLE, NA4);
-        PMP_SET_IDX(2, MEMORY_POOL_END, PMP_DISABLE, TOR);
+        PMP_SET_IDX(2, MEMORY_POOL_START, PMP_DISABLE, NA4);
+        PMP_SET_IDX(3, MEMORY_POOL_END, PMP_DISABLE, TOR);
     } else {
-        for (i = 0; i < PMP_REGION_MAX; ++i) {
-            if (enc->mem_regions[i].cnt) {
-                sbi_debug("Updating PMP entries for Enc#%lu: pn=%d, cnt=%d\n",
+        if (enc->id) {
+            for (i = 0; i < PMP_REGION_MAX; i++) {
+                if (enc->mem_regions[i].cnt) {
+                    sbi_debug("Updating PMP entries for Enc#%lu: pn=%d, cnt=%d\n",
                     enc->id, enc->mem_regions[i].pn, enc->mem_regions[i].cnt);
                 sbi_debug("Addr range: 0x%lx - 0x%lx\n", PN_TO_PA(enc->mem_regions[i].pn), PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt));
                 PMP_SET_IDX(2 * i, PN_TO_PA(enc->mem_regions[i].pn), PMP_ENABLE, NA4);
                 PMP_SET_IDX(2 * i + 1, PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt), PMP_ENABLE, TOR);
             }
+            }
+        }
+        if (enc->avail_device) {
+            sbi_debug("Updating device region {pa_start: 0x%lx, size: 0x%lx} for Enc#%lu\n", 
+                enc->avail_device->pa_start, enc->avail_device->size, enc->id);
+            PMP_SET_IDX(2 * PMP_REGION_MAX, enc->avail_device->pa_start, PMP_ENABLE, NA4);
+            PMP_SET_IDX(2 * PMP_REGION_MAX + 1, enc->avail_device->pa_start + enc->avail_device->size, PMP_ENABLE, TOR);
         }
     }
 #endif

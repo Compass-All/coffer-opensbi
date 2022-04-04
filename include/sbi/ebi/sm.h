@@ -12,7 +12,6 @@
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_types.h>
 #include <util/drv.h>
-#include <util/register.h>
 
 #define PERI_NUM_MAX 128
 

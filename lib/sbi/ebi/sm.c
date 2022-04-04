@@ -2,7 +2,7 @@
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
-#include <sbi/riscv_asm.h>
+#include <sbi/ebi/device.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_io.h>
 #include <sbi/riscv_locks.h>
@@ -11,6 +11,7 @@
 #include <sbi/sbi_unpriv.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <util/register.h>
 
 #define USR_ARG_SIZE PAGE_SIZE
 
@@ -25,6 +26,9 @@ static spinlock_t enclave_lock;
 extern char _base_start, _base_end;
 
 #ifdef EBI_DEBUG
+#define MASK_L0 0x1ff000
+#define MASK_L1 0x3fe00000
+#define MASK_L2 0x7fc0000000
 // deprecated, to be replaced
 paddr_t get_pa(pte_t* root, vaddr_t va)
 {
@@ -241,6 +245,8 @@ int init_sm(void)
     }
     ipi_ebi_resume_event = rc;
 
+    device_init();
+
     // extra_module_init();
     ATOMIC_INIT(&num_initializing, 0);
 
@@ -392,7 +398,7 @@ int exit_enclave(struct sbi_trap_regs* regs)
     uint32_t hart_id = current_hartid();
     uintptr_t id = enclave_on_core[hart_id];
 
-    sbi_debug("enclave 0x%lx exited\n", id);
+    sbi_debug("Exit enclave %lu: hart#%u\n", id, hart_id);
     region_t regions_to_free[PMP_REGION_MAX];
     sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions, sizeof(regions_to_free));
     spin_lock(&enclave_lock);
@@ -403,9 +409,14 @@ int exit_enclave(struct sbi_trap_regs* regs)
     }
 
     enclaves[id].status = ENC_FREE;
+    if (enclaves[id].avail_device) {
+        sbi_debug("avail_device@%p, holder=%lu\n", enclaves[id].avail_device, enclaves[id].avail_device->holder);
+        enclaves[id].avail_device->holder = 0;
+        enclaves[id].avail_device = NULL;
+    }
+    // sbi_list_del_init(&enclaves[id].entry);
     spin_unlock(&enclave_lock);
 
-    sbi_debug("Exiting enclave #0x%lx\n", id);
 #ifdef EBI_DEBUG
     if (ret_val != 0) {
         sbi_error("Abnormal exit! Enclave returning %lu\n", ret_val);
@@ -441,7 +452,7 @@ int exit_enclave(struct sbi_trap_regs* regs)
     // #endif
 
     // Set return value, switch runtime status
-    regs->a0 = 0;
+    // regs->a0 = 0;
 
 ret:
     return 0;
@@ -480,7 +491,7 @@ int resume_enclave(uint64_t eid, struct sbi_trap_regs* regs)
         sbi_error("Resume %lx error: status=%d\n", eid, enc->status);
         return EBI_ERROR;
     }
-    if (enc->status != ENC_HALT_BY_SM && enclave_on_core[hartid] != 0) {
+    if (enc->status != ENC_HALT_BY_SM && enclave_on_core[hartid] != eid) {
         sbi_error("Current hart already occupied!\n");
         return EBI_ERROR;
     }

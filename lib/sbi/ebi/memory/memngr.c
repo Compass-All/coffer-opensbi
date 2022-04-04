@@ -2,11 +2,12 @@
 #include "mempool.h"
 #include <sbi/ebi/ipi.h>
 #include <sbi/riscv_asm.h>
-#include <sbi/riscv_encoding.h>
+// #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
 #include <util/gnu_attribute.h>
+#include <util/register.h>
 
 // DEPRECATED
 #define INVERSE_MAP_ENTRY_NUM 1024
@@ -69,20 +70,20 @@ __unused static void update_tree_pte(uintptr_t root, uintptr_t pa_diff)
 
 static pte_t* get_pte(pte_t* root, uintptr_t va)
 {
-    uintptr_t layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
-        (va & MASK_L0) >> 12 };
-    pte_t* tmp_entry;
-    int i;
-    for (i = 0; i < 3; ++i) {
-        tmp_entry = &root[layer_offset[i]];
-        if (!tmp_entry->v) {
-            return NULL;
-        }
-        if ((tmp_entry->r | tmp_entry->w | tmp_entry->x)) {
-            return tmp_entry;
-        }
-        root = (pte_t*)((uintptr_t)tmp_entry->ppn << PAGE_SHIFT);
-    }
+    // uintptr_t layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
+    //     (va & MASK_L0) >> 12 };
+    // pte_t* tmp_entry;
+    // int i;
+    // for (i = 0; i < 3; ++i) {
+    //     tmp_entry = &root[layer_offset[i]];
+    //     if (!tmp_entry->v) {
+    //         return NULL;
+    //     }
+    //     if ((tmp_entry->r | tmp_entry->w | tmp_entry->x)) {
+    //         return tmp_entry;
+    //     }
+    //     root = (pte_t*)((uintptr_t)tmp_entry->ppn << PAGE_SHIFT);
+    // }
     return NULL;
 }
 
