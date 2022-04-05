@@ -14,6 +14,7 @@
 #include <sbi/sbi_unpriv.h>
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/memory_util.h>
+#include <memory/page_table.h>
 
 typedef struct {
 	u64	eid;
@@ -356,6 +357,8 @@ static void enclave_switch(
 		set_enclave_hartid(last_eid, HARTID_OFFLINE);
 	if (next_eid != HOST_EID)
 		set_enclave_hartid(next_eid, hart_id);
+
+	flush_tlb();
 }
 
 /** allocate eid, allocate primary partition
