@@ -1,8 +1,9 @@
 #pragma once
 
-#include <util/util.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_hart.h>
+#include <types.h>
+#include <util/gnu_attribute.h>
 
 #define EBI_DEBUG
 #define EBI_EVAL
@@ -24,5 +25,4 @@
 
 #define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
 
-#define EBI_OK 0
-#define EBI_ERROR -1
+__unused void hexdump(paddr_t addr, usize len);

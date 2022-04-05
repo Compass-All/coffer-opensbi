@@ -1,3 +1,5 @@
+// deprecated
+
 // #pragma once
 
 // #include <stddef.h>

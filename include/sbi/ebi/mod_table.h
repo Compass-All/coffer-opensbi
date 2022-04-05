@@ -1,3 +1,6 @@
+// deprecated
+
+
 // #ifndef EBI_MOD_TABLE_H
 // #define EBI_MOD_TABLE_H
 

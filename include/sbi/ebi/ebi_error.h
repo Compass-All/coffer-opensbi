@@ -1,3 +1,4 @@
+// deprecated
 // #pragma once
 
 // #define EBI_SUCCESS			0

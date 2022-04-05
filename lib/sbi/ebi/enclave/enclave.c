@@ -13,6 +13,8 @@
 #include <enclave/eid.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/sbi_unpriv.h>
+#include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/memory_util.h>
 
 typedef struct {
 	u64	eid;
@@ -190,14 +192,6 @@ static enclave_context_t get_init_context(u64 mepc)
 	return init_context;
 }
 
-// tmp
-static paddr_t alloc_partitions_for_enclave(u64 eid)
-{
-	const paddr_t base = 0x14C400000UL;
-	static usize count = 0;
-	return base + PARTITION_SIZE * count++;
-}
-
 static usize load_smode_payload(paddr_t dest_paddr)
 {
 	extern u8 _base_start, _base_end; // emod_manager.bin start and end pa
@@ -358,23 +352,6 @@ static void enclave_switch(
 		set_enclave_hartid(next_eid, hart_id);
 }
 
-// debug, tmp
-__unused static void hexdump(paddr_t addr, usize len)
-{
-#ifdef EBI_DEBUG
-	const u8 group_size = 4;
-	u32 *ptr = (u32 *)addr;
-	for (int i = 0; i < len; i += group_size * sizeof(u32),
-		ptr += group_size) {
-
-		sbi_printf("%p:\t", ptr);
-		for (int j = 0; j < group_size - 1; j++)
-			sbi_printf("0x%08x\t", ptr[j]);
-		sbi_printf("0x%08x\n", ptr[group_size - 1]);
-	}
-#endif
-}
-
 /** allocate eid, allocate primary partition
  * load s mode payload (emod_manager),
  * set initial context
@@ -406,44 +383,6 @@ static boot_info_t create_enclave()
 		.smode_payload_pa_start	= enclave_pa_start,
 		.smode_payload_size		= smode_payload_size
 	};
-}
-
-// tmp
-static int copy_from_user(
-	uintptr_t maddr,
-	uintptr_t uaddr,
-	uintptr_t size
-)
-{
-    struct sbi_trap_info _;
-    while (size > 0) {
-        if (size >= 8) {
-            *(uint64_t*)maddr = sbi_load_u64((uint64_t*)uaddr, &_);
-            maddr += 8;
-            uaddr += 8;
-            size -= 8;
-        } else if (size >= 4) {
-            *(uint32_t*)maddr = sbi_load_u32((uint32_t*)uaddr, &_);
-            maddr += 4;
-            uaddr += 4;
-            size -= 4;
-        } else if (size >= 2) {
-            *(uint16_t*)maddr = sbi_load_u16((uint16_t*)uaddr, &_);
-            maddr += 2;
-            uaddr += 2;
-            size -= 2;
-        } else {
-            *(uint8_t*)maddr = sbi_load_u8((uint8_t*)uaddr, &_);
-            ++maddr;
-            ++uaddr;
-            --size;
-        }
-        if (_.cause) {
-            sbi_error("Copy failed at 0x%lx\n", maddr);
-            return EBI_ERROR;
-        }
-    }
-    return 0;
 }
 
 /** allocate secondary partition,

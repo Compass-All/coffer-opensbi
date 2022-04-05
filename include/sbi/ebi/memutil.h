@@ -1,3 +1,6 @@
+// deprecated
+
+
 // #ifndef EBI_MEMUTIL_H
 // #define EBI_MEMUTIL_H
 
