@@ -33,6 +33,8 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_EXIT:
+        sbi_debug("SBI_EXT_EBI_EXIT\n");
+        ret = ebi_exit_handler(regs);
         break;
 
     case SBI_EXT_EBI_SUSPEND:

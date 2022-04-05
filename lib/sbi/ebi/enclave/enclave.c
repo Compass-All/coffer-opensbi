@@ -460,10 +460,18 @@ static void suspend_enclave(u64 eid)
 	set_enclave_status(eid, ENCLAVE_IDLE);
 }
 
-__unused static void resume_enclave(u64 eid)
+static void resume_enclave(u64 eid)
 {
 	set_enclave_status(eid, ENCLAVE_RUN);
 }
+
+static void exit_enclave(u64 eid)
+{
+	// free and clear enclave partitions
+
+	set_enclave_status(eid, ENCLAVE_FREE);
+}
+
 
 int ebi_create_handler(struct sbi_trap_regs* regs)
 {
@@ -552,5 +560,41 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 
 int ebi_resume_handler(struct sbi_trap_regs* regs)
 {
+	u64 eid = regs->a0;
+	u32 hartid = current_hartid();
+	u64 current_eid = hartid_to_eid[hartid];
+
+	if (current_eid != HOST_EID)
+		panic("Error: enclave cannot only be resumed from host!\n");
+
+	u8 status = get_enclave_status(current_eid);
+	if (status != ENCLAVE_IDLE)
+		panic("Error: Enclave not idle!\n");
+
+	resume_enclave(eid);
+	enclave_switch(HOST_EID, eid, regs);
+
+	return 0;
+}
+
+int ebi_exit_handler(struct sbi_trap_regs* regs)
+{
+	u64 ret = regs->a0; // enclave return value
+
+	u32 hartid = current_hartid();
+	u64 current_eid = hartid_to_eid[hartid];
+
+	if (current_eid == HOST_EID)
+		panic("Error: enclave cannot be exited from host!\n");
+
+	u8 status = get_enclave_status(current_eid);
+	if (status != ENCLAVE_RUN)
+		panic("Error: Enclave not running!\n");
+
+	exit_enclave(current_eid);
+	enclave_switch(current_eid, HOST_EID, regs);
+
+	regs->a0 = ret;	// host context
+
 	return 0;
 }
