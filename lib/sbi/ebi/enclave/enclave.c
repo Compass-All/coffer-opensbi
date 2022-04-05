@@ -157,7 +157,8 @@ static enclave_context_t get_init_context(u64 mepc)
 {
 	u64 mstatus = MSTATUS_FS
 		| (1UL << MSTATUS_MPP_SHIFT)	// mpp set to s mode
-		| MSTATUS_SIE;
+		| MSTATUS_SIE
+		| MSTATUS_SUM;
 
 	u64 medeleg = 0; // all traps in m mode
 
@@ -486,13 +487,16 @@ static load_info_t enter_enclave(
 	);
 	show(umode_arg_addr);
 
-	u64 *host_pointer = (u64 *)argv;
-	u8	*enclave_arg_ptr = (u8 *)umode_arg_addr;
+	u64 *host_argv_pointer = (u64 *)argv;
+	u8	*enclave_arg_ptr = (u8 *)(umode_arg_addr + sizeof(u64) * argc);
 	for (int i = 0; i < argc; i++) {
 		show(i);
 
-		vaddr_t argv_i = sbi_load_u64(host_pointer, &dummy_trap);
+		vaddr_t argv_i = sbi_load_u64(host_argv_pointer, &dummy_trap);
 		show(argv_i);
+
+		*(u64 *)(umode_arg_addr + sizeof(u64) * i) =
+			(u64)enclave_arg_ptr;
 
 		u8 *ptr = (u8 *)argv_i;
 		u8 value;
@@ -501,7 +505,7 @@ static load_info_t enter_enclave(
 			*enclave_arg_ptr++ = value;
 		} while (value);
 
-		host_pointer++;
+		host_argv_pointer++;
 	}
 
 	set_enclave_status(eid, ENCLAVE_RUN);
@@ -577,9 +581,11 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 
 	regs->a0 = load_info.umode_payload_pa_start;
 	regs->a1 = load_info.umode_payload_size;
+	regs->a2 = argc;
 
 	show(regs->a0);
 	show(regs->a1);
+	show(regs->a2);
 
 	return 0;
 }
