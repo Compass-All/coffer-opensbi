@@ -63,10 +63,10 @@ typedef struct {
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
 
-enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
-enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
-enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
-u64					hartid_to_eid[NUM_CORES];		// a table of eid
+static enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
+static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
+static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
+static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 
 
 // invoked only once during boot
@@ -82,7 +82,12 @@ void init_enclave_desc()
 	}
 }
 
-static u8 get_enclave_status(u64 eid)
+u64 get_eid_by_hartid(u32 hartid)
+{
+	return hartid_to_eid[hartid];
+}
+
+u8 get_enclave_status(u64 eid)
 {
 	u8 status;
 
@@ -334,7 +339,8 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 static void enclave_switch(
 	u64 last_eid,
 	u64 next_eid,
-	struct sbi_trap_regs *regs)
+	struct sbi_trap_regs *regs
+)
 {
 	u32 hart_id = current_hartid();
 
@@ -368,7 +374,7 @@ static boot_info_t create_enclave()
 
 	show(eid);
 
-	enclave_pa_start = alloc_partitions_for_enclave(eid);
+	enclave_pa_start = alloc_partitions_for_enclave(eid, 1);
 	show(enclave_pa_start);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
@@ -412,7 +418,7 @@ static load_info_t enter_enclave(
 	show(umode_payload_host_va);
 	show(umode_payload_size);
 
-	umode_payload_pa_start = alloc_partitions_for_enclave(eid);
+	umode_payload_pa_start = alloc_partitions_for_enclave(eid, 1);
 	show(umode_payload_pa_start);
 
 	copy_from_user(
@@ -476,7 +482,7 @@ static void exit_enclave(u64 eid)
 int ebi_create_handler(struct sbi_trap_regs* regs)
 {
 	u32 hartid = current_hartid();
-	u64 current_eid = hartid_to_eid[hartid];
+	u64 current_eid = get_eid_by_hartid(hartid);
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be created from host!\n");
@@ -509,7 +515,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	usize	umode_payload_host_size	= regs->a4;
 
 	u32 hartid = current_hartid();
-	u64 current_eid = hartid_to_eid[hartid];
+	u64 current_eid = get_eid_by_hartid(hartid);
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be entered from host!\n");
@@ -540,7 +546,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 int ebi_suspend_handler(struct sbi_trap_regs* regs)
 {
 	u32 hartid = current_hartid();
-	u64 current_eid = hartid_to_eid[hartid];
+	u64 current_eid = get_eid_by_hartid(hartid);
 
 	if (current_eid == HOST_EID)
 		panic("Error: host cannot be suspended!\n");
@@ -562,7 +568,7 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 {
 	u64 eid = regs->a0;
 	u32 hartid = current_hartid();
-	u64 current_eid = hartid_to_eid[hartid];
+	u64 current_eid = get_eid_by_hartid(hartid);
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclave cannot only be resumed from host!\n");
@@ -582,7 +588,7 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	u64 ret = regs->a0; // enclave return value
 
 	u32 hartid = current_hartid();
-	u64 current_eid = hartid_to_eid[hartid];
+	u64 current_eid = get_eid_by_hartid(hartid);
 
 	if (current_eid == HOST_EID)
 		panic("Error: enclave cannot be exited from host!\n");

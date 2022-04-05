@@ -1,9 +1,39 @@
 #include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/enclave.h>
+#include <sbi/riscv_asm.h>
+#include <enclave/eid.h>
+#include <sbi/sbi_system.h>
+#include <sbi/ebi/ebi_debug.h>
 
 // tmp
-paddr_t alloc_partitions_for_enclave(u64 eid)
+paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
 	const paddr_t base = 0x14C400000UL;
 	static usize count = 0;
-	return base + PARTITION_SIZE * count++;
+
+	paddr_t ret = base + PARTITION_SIZE * count;
+	count += number_of_partitions;
+
+	show(number_of_partitions);
+	show(count);
+
+	return ret;
+}
+
+int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
+{
+	usize number_of_partitions = regs->a1;
+
+	u32 hartid = current_hartid();
+	u64 current_eid = get_eid_by_hartid(hartid);
+
+	if (current_eid == HOST_EID)
+		panic("Error: host memory allocation currently not supported\n");
+
+	regs->a1 = alloc_partitions_for_enclave(
+		current_eid,
+		number_of_partitions
+	);
+
+	return 0;
 }

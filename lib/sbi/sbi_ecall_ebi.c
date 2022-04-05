@@ -9,6 +9,7 @@
 #include <sbi/sbi_version.h>
 
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/partition_pool.h>
 
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
@@ -48,12 +49,11 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_MEM_ALLOC:
+        sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
+        ret = ebi_mem_alloc_handler(regs);
         break;
 
     case SBI_EXT_EBI_ADDR_RECORD:
-        break;
-
-    case SBI_EXT_EBI_PUTS:
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
