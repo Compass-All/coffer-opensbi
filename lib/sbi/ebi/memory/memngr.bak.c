@@ -76,7 +76,7 @@ static void update_page_table(
         if (pte->v == 0)
             continue;
 
-        paddr_t paddr = pte->ppn << PAGE_SHIFT;
+        paddr_t paddr = (u64)pte->ppn << PAGE_SHIFT;
         if (paddr >= region_start && paddr < region_end) {
             show(paddr);
             paddr += pa_diff;   // signed addition
