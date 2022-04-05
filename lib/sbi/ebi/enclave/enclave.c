@@ -4,7 +4,6 @@
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_hartmask.h>
 #include <sbi/ebi/ebi_debug.h>
-#include <sbi/ebi/memutil.h>
 #include <util/gnu_attribute.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/sbi_system.h>
