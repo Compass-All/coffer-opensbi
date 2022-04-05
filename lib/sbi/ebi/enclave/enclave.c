@@ -169,7 +169,8 @@ static enclave_context_t get_init_context(u64 mepc)
 	u64 medeleg = 0; // all traps in m mode
 
 	// temporarily zero. need to be set for interrupt isolation
-	u64 mideleg = 0UL;
+	// u64 mideleg = 0UL;
+	u64 mideleg = 0x222UL;
 
 	u64 sstatus = SSTATUS_FS;
 
