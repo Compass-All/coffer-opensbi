@@ -4,6 +4,7 @@
 #include <enclave/eid.h>
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/sbi_string.h>
 
 // tmp
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
@@ -16,6 +17,12 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 
 	show(number_of_partitions);
 	show(count);
+
+	sbi_memset(
+		(void *)ret,
+		0,
+		PARTITION_SIZE * number_of_partitions
+	);
 
 	return ret;
 }
