@@ -292,7 +292,7 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 // debug
 __unused void dump_enclave_context(u64 eid)
 {
-	enclave_context_t *context = get_context_by_eid(eid);
+	__unused enclave_context_t *context = get_context_by_eid(eid);
 
 	show(eid);
 
