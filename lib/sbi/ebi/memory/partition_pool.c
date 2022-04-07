@@ -19,11 +19,22 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 	show(number_of_partitions);
 	show(count);
 
-	sbi_memset(
-		(void *)ret,
-		0,
-		PARTITION_SIZE * number_of_partitions
-	);
+	static int cleared = 0;
+	if (!cleared) {
+		sbi_memset(
+			(void *)base,
+			0,
+			0x30000000
+		);
+
+		cleared = 1;
+	}
+
+	// sbi_memset(
+	// 	(void *)ret,
+	// 	0,
+	// 	PARTITION_SIZE * number_of_partitions
+	// );
 
 	flush_tlb();
 
