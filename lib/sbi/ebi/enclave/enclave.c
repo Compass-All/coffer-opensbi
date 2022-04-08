@@ -60,9 +60,6 @@ typedef struct {
 	usize	umode_payload_size;
 } load_info_t;
 
-#define NUM_ENCLAVE		180
-#define NUM_CORES		8
-
 static enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
 static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
 static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core

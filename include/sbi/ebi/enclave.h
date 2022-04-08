@@ -3,6 +3,9 @@
 #include <types.h>
 #include <sbi/sbi_trap.h>
 
+#define NUM_ENCLAVE		180
+#define NUM_CORES		8
+
 void init_enclave_desc();
 
 int ebi_create_handler(struct sbi_trap_regs* regs);
