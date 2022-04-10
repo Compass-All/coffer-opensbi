@@ -10,6 +10,7 @@
 
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/message_channel.h>
 
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
@@ -57,12 +58,18 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
+        sbi_debug("SBI_EXT_EBI_LISTEN_MESSAGE\n");
+        ret = ebi_listen_message_handler(regs);
         break;
     
     case SBI_EXT_EBI_SEND_MESSAGE:
+        sbi_debug("SBI_EXT_EBI_SEND_MESSAGE\n");
+        ret = ebi_send_message_handler(regs);
         break;
 
     case SBI_EXT_EBI_STOP_LISTEN:
+        sbi_debug("SBI_EXT_EBI_STOP_LISTEN\n");
+        ret = ebi_stop_listen_handler(regs);
         break;
 
     case SBI_EXT_EBI_GET_TIME:

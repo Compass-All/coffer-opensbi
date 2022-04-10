@@ -79,9 +79,15 @@ void init_enclave_desc()
 	}
 }
 
-u64 get_eid_by_hartid(u32 hartid)
+static u64 get_eid_by_hartid(u32 hartid)
 {
 	return hartid_to_eid[hartid];
+}
+
+u64 get_current_eid()
+{
+	u32 hartid = current_hartid();
+	return get_eid_by_hartid(hartid);
 }
 
 u8 get_enclave_status(u64 eid)
@@ -480,8 +486,7 @@ static void exit_enclave(u64 eid)
 
 int ebi_create_handler(struct sbi_trap_regs* regs)
 {
-	u32 hartid = current_hartid();
-	u64 current_eid = get_eid_by_hartid(hartid);
+	u64 current_eid = get_current_eid();
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be created from host!\n");
@@ -513,8 +518,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	vaddr_t umode_payload_host_va 	= regs->a3;
 	usize	umode_payload_host_size	= regs->a4;
 
-	u32 hartid = current_hartid();
-	u64 current_eid = get_eid_by_hartid(hartid);
+	u64 current_eid = get_current_eid();
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be entered from host!\n");
@@ -546,8 +550,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 {
 	u64 short_message = regs->a0;
 
-	u32 hartid = current_hartid();
-	u64 current_eid = get_eid_by_hartid(hartid);
+	u64 current_eid = get_current_eid();
 
 	if (current_eid == HOST_EID)
 		panic("Error: host cannot be suspended!\n");
@@ -572,8 +575,7 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	u64 eid 			= regs->a0;
 	u64 short_message	= regs->a1;
 
-	u32 hartid = current_hartid();
-	u64 current_eid = get_eid_by_hartid(hartid);
+	u64 current_eid = get_current_eid();
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclave cannot only be resumed from host!\n");
@@ -594,8 +596,7 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 {
 	u64 ret = regs->a0; // enclave return value
 
-	u32 hartid = current_hartid();
-	u64 current_eid = get_eid_by_hartid(hartid);
+	u64 current_eid = get_current_eid();
 
 	if (current_eid == HOST_EID)
 		panic("Error: enclave cannot be exited from host!\n");

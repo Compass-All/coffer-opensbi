@@ -47,6 +47,7 @@ libsbi-objs-y += ebi/sm.o
 libsbi-objs-y += ebi/enclave/enclave.o
 libsbi-objs-y += ebi/memory/partition_pool.o
 libsbi-objs-y += ebi/memory/memory_util.o
+libsbi-objs-y += ebi/message/message_channel.o
 libsbi-objs-y += ebi/debug/debug.o
 # libsbi-objs-y += ebi/pmp.o
 # libsbi-objs-y += ebi/ipi.o
