@@ -580,9 +580,11 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	if (current_eid != HOST_EID)
 		panic("Error: enclave cannot only be resumed from host!\n");
 
-	u8 status = get_enclave_status(current_eid);
-	if (status != ENCLAVE_IDLE)
+	u8 status = get_enclave_status(eid);
+	if (status != ENCLAVE_IDLE) {
+		show(status);
 		panic("Error: Enclave not idle!\n");
+	}
 
 	resume_enclave(eid);
 	enclave_switch(HOST_EID, eid, regs);
