@@ -167,7 +167,6 @@ static enclave_context_t get_init_context(u64 mepc)
 	u64 medeleg = 0; // all traps in m mode
 
 	// temporarily zero. need to be set for interrupt isolation
-	// u64 mideleg = 0UL;
 	u64 mideleg = 0x222UL;
 
 	u64 sstatus = SSTATUS_FS;
@@ -545,6 +544,8 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 
 int ebi_suspend_handler(struct sbi_trap_regs* regs)
 {
+	u64 short_message = regs->a0;
+
 	u32 hartid = current_hartid();
 	u64 current_eid = get_eid_by_hartid(hartid);
 
@@ -560,13 +561,17 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 
 	if (status == ENCLAVE_INIT)
 		regs->a0 = current_eid;
+	else
+		regs->a0 = short_message;
 
 	return 0;
 }
 
 int ebi_resume_handler(struct sbi_trap_regs* regs)
 {
-	u64 eid = regs->a0;
+	u64 eid 			= regs->a0;
+	u64 short_message	= regs->a1;
+
 	u32 hartid = current_hartid();
 	u64 current_eid = get_eid_by_hartid(hartid);
 
@@ -579,6 +584,8 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 
 	resume_enclave(eid);
 	enclave_switch(HOST_EID, eid, regs);
+
+	regs->a0 = short_message;
 
 	return 0;
 }
