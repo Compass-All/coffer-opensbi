@@ -91,11 +91,16 @@ static int sbi_ecall_ebi_handler(
     return ret;
 }
 
-typedef int (*handler_t)(unsigned long extid, unsigned long funcid,
-    struct sbi_trap_regs* regs, unsigned long* out_val,
-    struct sbi_trap_info* out_trap);
+typedef int (*handler_t) (
+    unsigned long           extid,
+    unsigned long           funcid,
+    struct sbi_trap_regs    *regs,
+    unsigned long           *out_val,
+    struct sbi_trap_info    *out_trap
+);
+
 struct sbi_ecall_extension ecall_ebi = {
-    .extid_start = SBI_EXT_EBI,
-    .extid_end = SBI_EXT_EBI,
-    .handle = (handler_t)sbi_ecall_ebi_handler,
+    .extid_start    = SBI_EXT_EBI,
+    .extid_end      = SBI_EXT_EBI,
+    .handle         = (handler_t)sbi_ecall_ebi_handler,
 };
