@@ -146,6 +146,20 @@ static paddr_t get_pa(pte_t *table_root, vaddr_t va)
 	return (pte.ppn << PAGE_SHIFT) + vaddr.offset;
 }
 
+static int check_privilege_mode()
+{
+	u64 mstatus = csr_read(CSR_MSTATUS);
+	u64 mpp 	= (mstatus & (0b11UL << MSTATUS_MPP_SHIFT))
+					>> MSTATUS_MPP_SHIFT;
+
+	show(mpp);
+
+	if (mpp != 1UL)
+		panic("Message channel cannot be started in U mode enclave\n");
+
+	return 0;
+}
+
 int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 {
 	u64		eid			= regs->a0;
@@ -154,6 +168,9 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 	paddr_t rx_paddr;
 
 	u64 current_eid = get_current_eid();
+
+	if (current_eid != HOST_EID)
+		check_privilege_mode();
 
 	u8 type;
 	if (current_eid == HOST_EID) {
@@ -210,8 +227,8 @@ int ebi_stop_listen_handler(struct sbi_trap_regs* regs)
 	u64 eid = regs->a0;
 
 	u64 current_eid = get_current_eid();
-	message_channel_t *channel;
 
+	message_channel_t *channel;
 	if (current_eid == HOST_EID)
 		channel = get_message_channel(eid, CHANNEL_TYPE_TX);
 	else 
