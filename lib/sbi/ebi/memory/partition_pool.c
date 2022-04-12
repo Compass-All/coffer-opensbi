@@ -24,7 +24,8 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 		sbi_memset(
 			(void *)base,
 			0,
-			0x30000000
+			// 0x30000000
+			0x800000
 		);
 
 		cleared = 1;
