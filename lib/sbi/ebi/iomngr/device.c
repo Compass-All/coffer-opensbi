@@ -1,13 +1,21 @@
 #include <sbi/ebi/ebi_error.h>
 #include <sbi/ebi/device.h>
 #include <sbi/ebi/sm.h>
+#include <sbi/riscv_locks.h>
 
+static spinlock_t device_lock;
 static SBI_LIST_HEAD(device_list);
 static uint64_t device_num = 0;
 
 struct sbi_dlist* get_device_list(void)
 {
+    spin_lock(&device_lock);
     return &device_list;
+}
+
+void release_device_list(void)
+{
+    spin_unlock(&device_lock);
 }
 
 int device_register(device_t* device)
@@ -40,6 +48,7 @@ device_t* find_matching_device(paddr_t pa)
     device_t *d, *ret = NULL;
     sbi_debug("addr: %lx\n", pa);
 
+    spin_lock(&device_lock);
     sbi_list_for_each_entry(d, &device_list, entry)
     {
         sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
@@ -48,6 +57,7 @@ device_t* find_matching_device(paddr_t pa)
             break;
         }
     }
+    spin_unlock(&device_lock);
 
     return ret;
 }
@@ -55,7 +65,7 @@ device_t* find_matching_device(paddr_t pa)
 ////// DEBUG //////
 device_t test = {
     .pa_start = 0x140000000,
-    .size = 0x1000,
+    .size = 0x200000,
 };
 //////       //////
 
@@ -65,5 +75,7 @@ int device_init(void)
     // TODO register device here
 
     rc = device_register(&test);
+
+    SPIN_LOCK_INIT(&device_lock);
     return rc;
 }

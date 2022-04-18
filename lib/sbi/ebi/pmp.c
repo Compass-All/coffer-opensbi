@@ -39,7 +39,7 @@
 static void pmp_clear(void)
 {
     int i;
-    for (i = 0; i < 2 * PMP_REGION_MAX; ++i) {
+    for (i = 0; i < 2 * PMP_REGION_MAX + 2; ++i) {
         PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
     }
 }

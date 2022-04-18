@@ -17,6 +17,7 @@ typedef struct {
 } device_t;
 
 struct sbi_dlist* get_device_list(void);
+void release_device_list(void);
 int device_register(device_t* device);
 device_t* find_matching_device(paddr_t pa);
 int device_init(void);

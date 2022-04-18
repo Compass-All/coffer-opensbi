@@ -22,17 +22,17 @@ void timer_schedule(struct sbi_trap_regs* regs)
         if (wait_list->next != wait_list) {
             enc = sbi_list_first_entry(wait_list, enclave_t, entry);
             if (d->holder) {
-                sbi_debug("Enc #%lu releasing device #%lu\n", enc->id, d->id);
+                sbi_DEBUG("Enc #%lu releasing device #%lu\n", enc->id, d->id);
                 prev_holder = get_enclave_by_eid(d->holder);
                 prev_holder->avail_device = NULL;
             }
-            sbi_debug("Enc #%lu holding device #%lu\n", enc->id, d->id);
+            sbi_DEBUG("Enc #%lu holding device #%lu\n", enc->id, d->id);
             enc->avail_device = d;
             d->holder = enc->id;
             sbi_list_del_init(&enc->entry);
 
             if (enc->id != get_eid_for_hart(current_hartid())) {
-                hmask |= 1UL << enc->id;
+                hmask |= 1UL << enc->hartid;
             } else {
                 resume_enclave(enc->id, regs);
             }
@@ -41,6 +41,7 @@ void timer_schedule(struct sbi_trap_regs* regs)
         }
     }
     restore_intr(old_level);
+    release_device_list();
 
     ipi_send_ebi_resume(hmask);
 }
@@ -60,7 +61,6 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
         if (enc->status == ENC_RUN) {
             sbi_debug("Checkpoint\n");
             device = find_matching_device(pa);
-            sbi_debug("Checkpoint: device@%p\n", device);
             if (device) {
                 sbi_debug("Enc #%lu waiting for device #%lu, mepc=0x%lx\n", eid, device->id, regs->mepc);
                 sbi_list_add_tail(&enc->entry, &device->waiting_list);
@@ -71,7 +71,7 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     } else {
         device = find_matching_device(pa);
         if (device) {
-            // TODO
+            sbi_DEBUG("Host waiting for device #%lu, need to be served first");
         }
     }
     restore_intr(old_level);

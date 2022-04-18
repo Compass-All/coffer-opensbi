@@ -27,6 +27,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
     enclave_t* enc = get_enclave_by_eid(eid);
     uintptr_t va, pa, n_partitions;
 
+    regs->mepc += 4;
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
         sbi_debug("SBI_EXT_EBI_CREATE\n");
@@ -95,7 +96,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
         if (!regs->a0) {
             sbi_error("Invalid ecall, check input\n");
             ret = SBI_ERR_INVALID_PARAM;
-            return ret;
+            break;
         }
         addr_record_t *record = (addr_record_t *)regs->a0;
         enc->pt_root_addr = record->pt_root_addr;
@@ -148,6 +149,7 @@ static int sbi_ecall_ebi_handler(unsigned long extid, unsigned long funcid,
 		ret = SBI_ERR_NOT_SUPPORTED;
 	}
 
+    regs->mepc -= 4;
 	return ret;
 }
 

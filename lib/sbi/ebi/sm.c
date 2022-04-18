@@ -106,7 +106,8 @@ static void save_context(context_t* ctx, struct sbi_trap_regs* regs)
     sbi_memcpy(ctx->usr_reg, regs, EAPP_CTX_SIZE);
 
     ctx->satp = csr_read(CSR_SATP);
-    ctx->mepc = csr_read(CSR_MEPC) + 4;
+    // ctx->mepc = csr_read(CSR_MEPC) + 4;
+    ctx->mepc = regs->mepc;
     ctx->mstatus = regs->mstatus;
     // ctx->mideleg  = csr_read(CSR_MIDELEG);
     ctx->sie = csr_read(CSR_SIE);
@@ -128,7 +129,8 @@ static void restore_context(context_t* ctx, struct sbi_trap_regs* regs)
     csr_write(CSR_SSCRATCH, ctx->sscratch);
     csr_write(CSR_SEPC, ctx->sepc);
 
-    regs->mepc = ctx->mepc - 4;
+    // regs->mepc = ctx->mepc - 4;
+    regs->mepc = ctx->mepc;
     regs->mstatus = ctx->mstatus;
 
     sbi_memcpy(regs, ctx->usr_reg, EAPP_CTX_SIZE);
@@ -348,6 +350,7 @@ int create_enclave(struct sbi_trap_regs* regs)
 
     // Assign the enclave to a core
     enclave_on_core[hart_id] = enclave_id;
+    enc->hartid = hart_id;
 
     base_start_addr = (uintptr_t)&_base_start;
     base_end_addr = (uintptr_t)&_base_end;
@@ -388,7 +391,7 @@ inline int enter_enclave(struct sbi_trap_regs* regs)
     enclave_t* enc = &enclaves[eid];
     load_usr_args(enc, argc, (uintptr_t*)argv);
     resume_enclave(regs->a0, regs);
-    sbi_debug("a0 = %lu\n", eid);
+    sbi_DEBUG("a0 = %lu\n", eid);
     return 0;
 }
 
@@ -398,7 +401,7 @@ int exit_enclave(struct sbi_trap_regs* regs)
     uint32_t hart_id = current_hartid();
     uintptr_t id = enclave_on_core[hart_id];
 
-    sbi_debug("Exit enclave %lu: hart#%u\n", id, hart_id);
+    sbi_DEBUG("Exit enclave %lu: hart#%u\n", id, hart_id);
     region_t regions_to_free[PMP_REGION_MAX];
     sbi_memcpy(&regions_to_free, &enclaves[id].mem_regions, sizeof(regions_to_free));
     spin_lock(&enclave_lock);
@@ -455,6 +458,7 @@ int exit_enclave(struct sbi_trap_regs* regs)
     // regs->a0 = 0;
 
 ret:
+    sbi_DEBUG("exit enclave %lu done\n", id);
     return 0;
 }
 

@@ -14,7 +14,7 @@ static void process_ipi_ebi_suspend(struct sbi_scratch* scratch, struct sbi_trap
     if (regs && eid && enc->status == ENC_RUN) {
         sbi_debug("SM suspending Enc #%lu\n", eid);
         suspend_enclave(eid, regs);
-        regs->mepc += 4;
+        // regs->mepc += 4;
         // set_eid_for_hart(hartid, eid);
         enc->status = ENC_HALT_BY_SM;
     }
@@ -26,6 +26,7 @@ static void process_ipi_ebi_resume(struct sbi_scratch* scratch, struct sbi_trap_
     uint64_t eid = get_eid_for_hart(hartid);
     enclave_t* enc = get_enclave_by_eid(eid);
     sbi_debug("Hart #%lu received IPI_EBI_RESUME\n", hartid);
+    sbi_debug("eid: %lu, status: %u\n", eid, enc->status);
     if (regs && eid && enc->status == ENC_HALT_BY_SM) {
         resume_enclave(eid, regs);
     }

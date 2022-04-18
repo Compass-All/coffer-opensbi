@@ -9,8 +9,10 @@
 
 #ifdef EBI_DEBUG
 #define sbi_debug(fmt, ...) sbi_printf("[%s] " fmt, __func__, ##__VA_ARGS__)
+#define sbi_DEBUG(fmt, ...) sbi_printf("\033[1;33m[%s] " fmt "\033[0m", __func__, ##__VA_ARGS__)
 #else
 #define sbi_debug(fmt, ...)
+#define sbi_DEBUG(fmt, ...)
 #endif
 #define sbi_error(fmt, ...)                                     \
     sbi_printf("\033[1;41m[%s ERROR] " fmt "\033[0m", __func__, \
@@ -25,6 +27,8 @@
 #define EBI_OK 0
 #define EBI_ERROR -1
 
-#define disable_intr() csr_read_clear(CSR_MSTATUS, MSTATUS_MIE)
+// #define disable_intr() csr_read_clear(CSR_MSTATUS, MSTATUS_MIE)
+#define disable_intr() csr_swap(CSR_MIE, 0)
 
-#define restore_intr(v) csr_write(CSR_MSTATUS, v)
+// #define restore_intr(v) csr_write(CSR_MSTATUS, v)
+#define restore_intr(v) csr_swap(CSR_MIE, v)

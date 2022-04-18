@@ -53,6 +53,7 @@ typedef struct {
 
 typedef struct {
     uint64_t id;
+    uint64_t hartid;
     enclave_status_t status;
     context_t ctx;
 
