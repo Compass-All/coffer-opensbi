@@ -23,6 +23,8 @@ static int sbi_ecall_ebi_handler(
     int ret = 0;
     show(funcid);
 
+    regs->mepc += 4;
+
     switch (funcid) {
     case SBI_EXT_EBI_CREATE:
         sbi_debug("SBI_EXT_EBI_CREATE\n");
@@ -87,6 +89,8 @@ static int sbi_ecall_ebi_handler(
         sbi_error("Unknown extension ID: %lu\n", funcid);
         ret = SBI_ERR_NOT_SUPPORTED;
     }
+
+    regs->mepc -= 4;
 
     return ret;
 }

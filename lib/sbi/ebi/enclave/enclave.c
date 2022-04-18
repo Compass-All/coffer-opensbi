@@ -260,7 +260,7 @@ static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	sbi_debug("Saving csr context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 
-	context->mepc		= regs->mepc + 4;
+	context->mepc		= regs->mepc;
 	context->mstatus	= regs->mstatus;
 	context->medeleg	= csr_read(CSR_MEDELEG);
 	context->mideleg	= csr_read(CSR_MIDELEG);
@@ -278,7 +278,7 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	sbi_debug("Restoring csr context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 
-	regs->mepc		= context->mepc - 4;
+	regs->mepc		= context->mepc;
 	regs->mstatus	= context->mstatus;
 	csr_write(CSR_MEDELEG, 	context->medeleg);
 	csr_write(CSR_MIDELEG, 	context->mideleg);
