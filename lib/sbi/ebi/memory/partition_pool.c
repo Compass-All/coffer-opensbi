@@ -10,7 +10,7 @@
 // tmp
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
-	const paddr_t base = 0x14C400000UL;
+	const paddr_t base = 0x140000000UL;
 	static usize count = 0;
 
 	paddr_t ret = base + PARTITION_SIZE * count;
