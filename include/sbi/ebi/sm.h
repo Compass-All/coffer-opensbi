@@ -90,6 +90,7 @@ typedef struct {
 enclave_t* get_enclave_by_eid(uint64_t eid);
 uint64_t get_eid_for_hart(uint64_t hartid);
 void set_eid_for_hart(uint64_t hartid, uint64_t eid);
+context_t* get_current_hart_host_ctx(void);
 enclave_status_t get_enclave_status(uint64_t eid);
 void wait_for_init_enclaves(enclave_t* enc);
 

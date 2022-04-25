@@ -1,4 +1,5 @@
 #include <sbi/ebi/ipi.h>
+#include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/memutil.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/sm.h>
@@ -20,8 +21,6 @@ static context_t hostos_ctx[NUM_CORES];
 static uint64_t enclave_on_core[NUM_CORES];
 static atomic_t num_initializing;
 static spinlock_t enclave_lock;
-
-#define current_hart_host_ctx() (&hostos_ctx[current_hartid()])
 
 extern char _base_start, _base_end;
 
@@ -73,6 +72,11 @@ inline uint64_t get_eid_for_hart(uint64_t hartid)
 inline void set_eid_for_hart(uint64_t hartid, uint64_t eid)
 {
     enclave_on_core[hartid] = eid;
+}
+
+inline context_t* get_current_hart_host_ctx(void)
+{
+    return &hostos_ctx[current_hartid()];
 }
 
 inline enclave_status_t get_enclave_status(uint64_t eid)
@@ -182,6 +186,7 @@ static uint64_t init_enclave(size_t mem_size)
     enclave_t* enc = NULL;
     spin_lock(&enclave_lock);
     for (i = 1; i <= NUM_ENCLAVE; ++i) {
+        sbi_DEBUG("[%lu] %d\n", i, enclaves[i].status);
         if (enclaves[i].status == ENC_FREE) {
             enclave_id = i;
             break;
@@ -196,6 +201,7 @@ static uint64_t init_enclave(size_t mem_size)
     init_enclave_context(enc);
     enc->id = enclave_id;
     enc->status = ENC_LOAD;
+    SBI_INIT_LIST_HEAD(&enc->entry);
     sbi_debug("Created enclave with ID=%lx\n", enc->id);
     sbi_debug("enc->mem_regions[0].cnt = %d\n", enc->mem_regions[0].cnt);
 
@@ -248,6 +254,7 @@ int init_sm(void)
     ipi_ebi_resume_event = rc;
 
     device_init();
+    scheduler_init();
 
     // extra_module_init();
     ATOMIC_INIT(&num_initializing, 0);
@@ -331,7 +338,7 @@ int create_enclave(struct sbi_trap_regs* regs)
     // sbi_debug("mepc=0x%lx\n", mepc);
 
     pmp_switch(enc);
-    save_context(current_hart_host_ctx(), regs);
+    save_context(get_current_hart_host_ctx(), regs);
     restore_context(&enc->ctx, regs);
     flush_tlb();
 
@@ -414,10 +421,15 @@ int exit_enclave(struct sbi_trap_regs* regs)
     enclaves[id].status = ENC_FREE;
     if (enclaves[id].avail_device) {
         sbi_debug("avail_device@%p, holder=%lu\n", enclaves[id].avail_device, enclaves[id].avail_device->holder);
+        enclave_t* enc;
+        sbi_list_for_each_entry(enc, &enclaves[id].avail_device->waiting_list, entry)
+        {
+            sbi_debug("<%lu\n>", enc->id);
+        }
         enclaves[id].avail_device->holder = 0;
         enclaves[id].avail_device = NULL;
     }
-    // sbi_list_del_init(&enclaves[id].entry);
+    sbi_list_del_init(&enclaves[id].entry);
     spin_unlock(&enclave_lock);
 
 #ifdef EBI_DEBUG
@@ -436,7 +448,7 @@ int exit_enclave(struct sbi_trap_regs* regs)
 
     // TODO(Linux still needs PMP to prevent access)
     pmp_switch(NULL);
-    restore_context(current_hart_host_ctx(), regs);
+    restore_context(get_current_hart_host_ctx(), regs);
 
     // #ifdef EBI_DEBUG
     //     mtvec = csr_read(CSR_MTVEC);
@@ -477,7 +489,7 @@ int suspend_enclave(uint64_t eid, struct sbi_trap_regs* regs)
 
     pmp_switch(NULL);
 
-    restore_context(current_hart_host_ctx(), regs);
+    restore_context(get_current_hart_host_ctx(), regs);
 
     // csr_write(CSR_SATP, 0);
     enc->status = ENC_IDLE;
@@ -501,7 +513,7 @@ int resume_enclave(uint64_t eid, struct sbi_trap_regs* regs)
     }
     // enclave_on_core[hartid] = eid;
 
-    save_context(current_hart_host_ctx(), regs);
+    save_context(get_current_hart_host_ctx(), regs);
 
     pmp_switch(enc);
     restore_context(&enc->ctx, regs);

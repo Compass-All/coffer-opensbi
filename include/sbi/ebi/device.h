@@ -10,7 +10,7 @@ typedef struct {
     paddr_t pa_start;
     size_t size;
 
-    uint64_t holder;
+    volatile uint64_t holder;
 
     struct sbi_dlist entry;
     struct sbi_dlist waiting_list;

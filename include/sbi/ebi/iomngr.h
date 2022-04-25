@@ -6,5 +6,6 @@
 
 void timer_schedule(struct sbi_trap_regs* regs);
 int match_device_for_enclave(ulong addr, struct sbi_trap_regs* regs);
+int scheduler_init(void);
 
 #endif
