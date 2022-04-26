@@ -1,9 +1,12 @@
-#include "memory/mempool.h"
-#include <sbi/ebi/memutil.h>
+#include <enclave/eid.h>
 #include <sbi/ebi/pmp.h>
+#include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
+#include <memory/memory.h>
+#include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/iomngr.h>
 
-// #define PMP_DISABLED_FOR_TEST
+// #define PMP_DISABLED_FÍOR_TEST
 
 #define IDX_TO_ADDR_CSR(n) (CSR_PMPADDR0 + (n))
 
@@ -26,8 +29,8 @@
         int pmpaddr_csr = IDX_TO_ADDR_CSR(idx);                            \
         int pmpcfg_csr = IDX_TO_CFG_CSR(idx);                              \
         int pmpcfg_shift = IDX_TO_CFG_SHIFT(idx);                          \
-        uintptr_t cfg_mask = ~(0xFFUL << pmpcfg_shift);                    \
-        uintptr_t pmpcfg = csr_read_num(pmpcfg_csr) & cfg_mask;            \
+        u64 cfg_mask = ~(0xFFUL << pmpcfg_shift);                          \
+        u64 pmpcfg = csr_read_num(pmpcfg_csr) & cfg_mask;                  \
         pmpcfg |= ((perm | PMP_A_##TYPE) << pmpcfg_shift) & ~cfg_mask;     \
         csr_write_num(pmpaddr_csr, ((addr) >> PMP_SHIFT) & PMP_ADDR_MASK); \
         csr_write_num(pmpcfg_csr, pmpcfg);                                 \
@@ -39,56 +42,29 @@
 static void pmp_clear(void)
 {
     int i;
-    for (i = 0; i < 2 * PMP_REGION_MAX + 2; ++i) {
+    for (i = 0; i < 2 * NUM_REGIONS + 2; ++i) {
         PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
     }
 }
 #endif
 
-void pmp_switch(enclave_t* enc)
+void pmp_enable(int idx, paddr_t addr, usize size)
+{
+    PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, NA4);
+    PMP_SET_IDX(2 * idx + 1, addr + size, PMP_ENABLE, TOR);
+}
+
+void pmp_switch(u64 eid)
 {
 #ifndef PMP_DISABLED_FOR_TEST
-    int i = 0;
     pmp_clear();
-    if (!enc) {
+    if (eid != HOST_EID) {
         PMP_SET_IDX(0, -1, PMP_ENABLE, TOR);
-        PMP_SET_IDX(2, MEMORY_POOL_START, PMP_DISABLE, NA4);
-        PMP_SET_IDX(3, MEMORY_POOL_END, PMP_DISABLE, TOR);
+        // PMP_SET_IDX(2, MEMORY_POOL_START, PMP_DISABLE, NA4);
+        // PMP_SET_IDX(3, MEMORY_POOL_END, PMP_DISABLE, TOR);
     } else {
-        if (enc->id) {
-            for (i = 0; i < PMP_REGION_MAX; i++) {
-                if (enc->mem_regions[i].cnt) {
-                    sbi_debug("Updating PMP entries for Enc#%lu: pn=%d, cnt=%d\n",
-                    enc->id, enc->mem_regions[i].pn, enc->mem_regions[i].cnt);
-                sbi_debug("Addr range: 0x%lx - 0x%lx\n", PN_TO_PA(enc->mem_regions[i].pn), PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt));
-                PMP_SET_IDX(2 * i, PN_TO_PA(enc->mem_regions[i].pn), PMP_ENABLE, NA4);
-                PMP_SET_IDX(2 * i + 1, PN_TO_PA(enc->mem_regions[i].pn + enc->mem_regions[i].cnt), PMP_ENABLE, TOR);
-            }
-            }
-        }
-        if (enc->avail_device) {
-            sbi_debug("Updating device region {pa_start: 0x%lx, size: 0x%lx} for Enc#%lu\n", 
-                enc->avail_device->pa_start, enc->avail_device->size, enc->id);
-            PMP_SET_IDX(2 * PMP_REGION_MAX, enc->avail_device->pa_start, PMP_ENABLE, NA4);
-            PMP_SET_IDX(2 * PMP_REGION_MAX + 1, enc->avail_device->pa_start + enc->avail_device->size, PMP_ENABLE, TOR);
-        }
+        partition_grant_permission(eid);
+        device_grant_permission(eid);
     }
 #endif
-}
-
-void pmp_update(enclave_t* enc)
-{
-    if (enc) {
-        pmp_switch(enc);
-    }
-}
-
-void pmp_allow_access(peri_addr_t* peri)
-{
-    // TODO
-}
-
-void pmp_allow_region(uintptr_t pa, uintptr_t size)
-{
-    // TODO
 }

@@ -1,27 +1,29 @@
-#pragma once
+// deprecated
 
-#include <stddef.h>
-#include <stdint.h>
+// #pragma once
 
-#define MD2_BLOCK_SIZE 16
+// #include <stddef.h>
+// #include <stdint.h>
 
-typedef struct md2_context {
-    uint8_t hash_buf[MD2_BLOCK_SIZE];
-    uint8_t blk1[MD2_BLOCK_SIZE], blk2[MD2_BLOCK_SIZE];
+// #define MD2_BLOCK_SIZE 16
 
-    struct {
-        uint32_t used_cnt;
-        uint8_t buf[MD2_BLOCK_SIZE];
-    } last;
+// typedef struct md2_context {
+//     uint8_t hash_buf[MD2_BLOCK_SIZE];
+//     uint8_t blk1[MD2_BLOCK_SIZE], blk2[MD2_BLOCK_SIZE];
 
-    uint8_t checksum[MD2_BLOCK_SIZE];
-} md2ctx_t;
+//     struct {
+//         uint32_t used_cnt;
+//         uint8_t buf[MD2_BLOCK_SIZE];
+//     } last;
 
-enum md2_state { MD2_OK,
-    MD2_ERR,
-    MD2_NULLPTR };
+//     uint8_t checksum[MD2_BLOCK_SIZE];
+// } md2ctx_t;
 
-int md2_init(md2ctx_t* ctx);
-int md2_update(md2ctx_t* ctx, const void* data, size_t size);
-int md2_final(void* md, md2ctx_t* ctx);
-void* md2(const void* in, size_t insize, void* md);
+// enum md2_state { MD2_OK,
+//     MD2_ERR,
+//     MD2_NULLPTR };
+
+// int md2_init(md2ctx_t* ctx);
+// int md2_update(md2ctx_t* ctx, const void* data, size_t size);
+// int md2_final(void* md, md2ctx_t* ctx);
+// void* md2(const void* in, size_t insize, void* md);

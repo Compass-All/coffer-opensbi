@@ -1,9 +1,10 @@
 #pragma once
 
-#include <sbi/riscv_asm.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_hart.h>
-#include <util/util.h>
+#include <types.h>
+#include <util/gnu_attribute.h>
+#include <sbi/riscv_asm.h>
 
 #define EBI_DEBUG
 
@@ -32,3 +33,6 @@
 
 // #define restore_intr(v) csr_write(CSR_MSTATUS, v)
 #define restore_intr(v) csr_swap(CSR_MIE, v)
+#define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
+
+__unused void hexdump(paddr_t addr, usize len);

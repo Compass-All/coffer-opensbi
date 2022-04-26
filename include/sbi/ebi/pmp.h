@@ -1,18 +1,9 @@
 #ifndef EBI_PMP_H
 #define EBI_PMP_H
 
-#include "sm.h"
+#include <types.h>
 
-typedef struct {
-    uintptr_t start;
-    size_t length;
-    uint8_t cfg;
-} pmp_entry_t;
-
-void pmp_switch(enclave_t* enc);
-void pmp_update(enclave_t* enc);
-void pmp_allow_access(peri_addr_t* peri);
-void pmp_allow_region(uintptr_t pa, uintptr_t size);
-// void pmp_withdraw(partition_t *sec);
+void pmp_enable(int idx, paddr_t addr, usize size);
+void pmp_switch(u64 eid);
 
 #endif // EBI_PMP

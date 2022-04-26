@@ -1,20 +1,135 @@
 #include <memory/page_table.h>
-#include <sbi/ebi/device.h>
-#include <sbi/ebi/ebi_common.h>
 #include <sbi/ebi/ipi.h>
-#include <sbi/ebi/sm.h>
+#include <sbi/ebi/enclave.h>
 #include <sbi/sbi_list.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <sbi/ebi/ebi_debug.h>
+#include <sbi/riscv_locks.h>
+#include <enclave/eid.h>
+#include <sbi/ebi/pmp.h>
+#include <memory/memory.h>
 
-static struct sbi_dlist hostos_entry[NUM_CORES];
+typedef struct {
+    u64 id;
+
+    paddr_t pa_start;
+    size_t size;
+
+    u64 holder;
+
+    struct sbi_dlist entry;
+    struct sbi_dlist waiting_list;
+} device_t;
+
+static spinlock_t device_lock;
+static SBI_LIST_HEAD(device_list);
+static uint64_t device_num = 0;
+
+static device_t* enc_holding_device[NUM_ENCLAVE + 1];
+
+static struct sbi_dlist* get_device_list(void)
+{
+    spin_lock(&device_lock);
+    return &device_list;
+}
+
+static void release_device_list(void)
+{
+    spin_unlock(&device_lock);
+}
+
+static void hold_device(u64 eid, device_t* d)
+{
+    enc_holding_device[eid] = d;
+}
+
+static void release_device(u64 eid)
+{
+    enc_holding_device[eid] = NULL;
+}
+
+static int device_register(device_t* device)
+{
+    device_t* d;
+
+    if (!device) {
+        return EBI_ERROR;
+    }
+
+    sbi_list_for_each_entry(d, &device_list, entry)
+    {
+        if (device->pa_start < d->pa_start + d->size
+            && d->pa_start < device->pa_start + device->size) {
+            // Overlap!
+            return EBI_ERROR;
+        }
+    }
+
+    device->id = device_num++;
+    SBI_INIT_LIST_HEAD(&device->entry);
+    SBI_INIT_LIST_HEAD(&device->waiting_list);
+    sbi_list_add_tail(&device->entry, &device_list);
+
+    return EBI_OK;
+}
+
+static device_t* find_matching_device(paddr_t pa)
+{
+    device_t *d, *ret = NULL;
+    sbi_debug("addr: %lx\n", pa);
+
+    spin_lock(&device_lock);
+    sbi_list_for_each_entry(d, &device_list, entry)
+    {
+        sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
+        if (pa >= d->pa_start && pa < d->pa_start + d->size) {
+            ret = d;
+            break;
+        }
+    }
+    spin_unlock(&device_lock);
+
+    return ret;
+}
+
+static void device_grant_permission_impl(device_t *d)
+{
+    pmp_enable(NUM_REGIONS, d->pa_start, d->size);
+}
+
+void device_grant_permission(u64 eid)
+{
+    if (enc_holding_device[eid]) {
+        device_grant_permission_impl(enc_holding_device[eid]);
+    }
+}
+
+////// DEBUG //////
+device_t test = {
+    .pa_start = 0x140000000,
+    .size = 0x200000,
+};
+//////       //////
+
+int device_init(void)
+{
+    int rc = 0;
+    // TODO register device here
+
+    rc = device_register(&test);
+
+    SPIN_LOCK_INIT(&device_lock);
+    return rc;
+}
 
 void timer_schedule(struct sbi_trap_regs* regs)
 {
     ulong old_level = disable_intr();
     struct sbi_dlist *device_list = get_device_list(), *wait_list;
+    struct sbi_dlist *enc_entry;
     device_t* d;
-    enclave_t *enc, *prev_holder;
+    u64 eid;
     ulong hmask = 0;
 
     // TODO How to deal with host OS?
@@ -22,24 +137,26 @@ void timer_schedule(struct sbi_trap_regs* regs)
     {
         wait_list = &d->waiting_list;
         if (wait_list->next != wait_list) {
-            enc = sbi_list_first_entry(wait_list, enclave_t, entry);
+            enc_entry = wait_list->next;
             if (d->holder) {
-                sbi_DEBUG("Enc #%lu releasing device #%lu\n", enc->id, d->id);
-                prev_holder = get_enclave_by_eid(d->holder);
-                prev_holder->avail_device = NULL;
+                sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
+                release_device(d->holder);
             }
-            sbi_DEBUG("Enc #%lu holding device #%lu\n", enc->id, d->id);
-            enc->avail_device = d;
-            d->holder = enc->id;
-            sbi_list_del_init(&enc->entry);
+            eid = get_eid_by_entry(enc_entry);
+            hold_device(eid, d);
+            d->holder = eid;
+            sbi_list_del_init(enc_entry);
 
-            if (enc->id != get_eid_for_hart(current_hartid())) {
-                hmask |= 1UL << enc->hartid;
+            // if (eid == HOST_EID) {
+
+            // } else 
+            if (eid != get_current_eid()) {
+                hmask |= 1UL << get_hartid_by_entry(enc_entry);
             } else {
-                resume_enclave(enc->id, regs);
+                ebi_sm_resume(regs);
             }
         } else {
-            d->holder = 0;
+            d->holder = HOST_EID;
         }
     }
     restore_intr(old_level);
@@ -53,60 +170,27 @@ paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
 int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
 {
     ulong old_level = disable_intr();
-    uint64_t hartid = current_hartid();
-    uint64_t eid = get_eid_for_hart(hartid);
-    enclave_t* enc = get_enclave_by_eid(eid);
-    context_t* context;
+    u64 eid = get_current_eid();
+    struct sbi_dlist* enc_entry;
     paddr_t pa;
     int rc = 0;
     // sbi_debug("stvec: %lx, mepc: %lx\n", csr_read(stvec), regs->mepc);
     device_t* device;
-    // get_device_list();
-    if (eid && enc->status == ENC_RUN) {
-        context = &enc->ctx;
-        sbi_debug("Current enclave #%lu on hart #%u, status=%d\n", eid, current_hartid(), enc->status);
-        pa = get_pa((pte_t*)((context->satp & 0xFFFFFFFFFFF) << 12), va);
-        sbi_debug("Checkpoint\n");
+    if (eid != HOST_EID) {
+        pa = get_pa(get_pt_root(eid), va);
         device = find_matching_device(pa);
         if (device) {
-            sbi_debug("Enc #%lu waiting for device #%lu, mepc=0x%lx\n", eid, device->id, regs->mepc);
-            if (enc->entry.next != &enc->entry) {
-                sbi_error("!!!!!!!!!!!!!!!!!!!!!!!!!!!\n");
-            }
-            sbi_list_add_tail(&enc->entry, &device->waiting_list);
-
-            sbi_list_for_each_entry(enc, &device->waiting_list, entry)
-            {
-                sbi_debug("<%lu\n>", enc->id);
-            }
-            suspend_enclave(eid, regs);
-            enc->status = ENC_HALT_BY_SM;
+            enc_entry = get_entry(eid);
+            sbi_list_add_tail(enc_entry, &device->waiting_list);
+            ebi_sm_halt(regs);
             rc = 1;
         }
     } else {
-        // In host OS context
-        context = get_current_hart_host_ctx();
-        pa = get_pa((pte_t*)((context->satp & 0xFFFFFFFFFFF) << 12), va);
-        device = find_matching_device(pa);
-        if (device) {
-            sbi_DEBUG("Unhandled\n");
-            // sbi_list_add_tail(&hostos_entry[hartid], &device->waiting_list);
-            // if (eid && enc->status != ENC_HALT_BY_SM) {
-            //     resume_enclave(eid, regs);
-            // } else {
-            //     regs->mepc -= 4;
-            // }
-        }
+        // FIXME temporary solution
+        // Let host OS wait until ??????
+        regs->mepc -= 4;
+        rc = 1;
     }
-    // release_device_list();
     restore_intr(old_level);
     return rc;
-}
-
-int scheduler_init(void)
-{
-    for (uint64_t i = 0; i < NUM_CORES; ++i) {
-        SBI_INIT_LIST_HEAD(&hostos_entry[i]);
-    }
-    return 0;
 }
