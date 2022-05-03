@@ -143,8 +143,10 @@ static pte_t* get_pte(pte_t* root, uintptr_t va)
 paddr_t get_pa(pte_t *table_root, vaddr_t va)
 {
 	sv39_vaddr_t vaddr = va_to_sv39(va);
-	pte_t pte = *get_pte(table_root, va);
-	return (pte.ppn << PAGE_SHIFT) + vaddr.offset;
+	pte_t* pte = get_pte(table_root, va);
+	if (!pte)
+		return 0;
+	return (pte->ppn << PAGE_SHIFT) + vaddr.offset;
 }
 
 static int check_privilege_mode()

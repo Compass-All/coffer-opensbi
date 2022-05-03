@@ -1,13 +1,16 @@
-// TODO deprecated
-
 #ifndef EBI_IPI_H
 #define EBI_IPI_H
 
 #include <sbi/sbi_ipi.h>
-// #include <sbi/sbi_types.h>
 
-int ipi_send_ebi_halt(ulong hmask);
-int ipi_send_ebi_resume(ulong hmask);
+#define EBI_DECLARE_IPI_FUNC(event_name) int ipi_send_ebi_##event_name(ulong mask);
+
+EBI_DECLARE_IPI_FUNC(halt)
+EBI_DECLARE_IPI_FUNC(resume)
+EBI_DECLARE_IPI_FUNC(update_pmp)
+
+#undef EBI_DECLARE_IPI_FUNC
+
 int init_ipi(void);
 
 #endif // !EBI_IPI_H

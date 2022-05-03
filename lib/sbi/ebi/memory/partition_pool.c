@@ -18,10 +18,15 @@ typedef struct {
 
 static region_t mem_regions[NUM_ENCLAVE + 1];
 
+void enclave_memory_init(u64 eid)
+{
+	sbi_memset(&mem_regions[eid], 0, sizeof(region_t));
+}
+
 // tmp
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
-	const paddr_t base = 0x140000000UL;
+	const paddr_t base = 0x140000000UL + PARTITION_SIZE; // TODO tmp
 	static usize count = 0;
 
 	paddr_t ret = base + PARTITION_SIZE * count;
@@ -48,17 +53,27 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 	// 	PARTITION_SIZE * number_of_partitions
 	// );
 
+	show(mem_regions[eid].cnt);
+	if (mem_regions[eid].cnt >= NUM_REGIONS) {
+		panic("Too much partitions!\n");
+	}
 	mem_regions[eid].pa[mem_regions[eid].cnt] = ret;
 	mem_regions[eid].size[mem_regions[eid].cnt++] = number_of_partitions * PARTITION_SIZE;
+	sbi_DEBUG("Enc #%lu: cnt=%d, pa=0x%lx, size=0x%lx\n", eid, mem_regions[eid].cnt-1, mem_regions[eid].pa[mem_regions[eid].cnt-1], mem_regions[eid].size[mem_regions[eid].cnt-1]);
 
 	flush_tlb();
 
 	return ret;
 }
 
-void partition_grant_permission(u64 eid)
+void partition_update_permission(u64 eid)
 {
-	for (int i = 0; i < mem_regions[i].cnt; i++) {
+	int i;
+	show(mem_regions[eid].cnt);
+	for (i = 0; i < mem_regions[eid].cnt; i++) {
+		show(i);
+		show(mem_regions[eid].pa[i]);
+		show(mem_regions[eid].size[i]);
 		pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
 	}
 }

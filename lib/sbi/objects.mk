@@ -53,5 +53,5 @@ libsbi-objs-y += ebi/pmp.o
 libsbi-objs-y += ebi/ipi.o
 # libsbi-objs-y += ebi/memory/memngr.o
 # libsbi-objs-y += ebi/memory/mempool.o
-# libsbi-objs-y += ebi/message/message_channel.o
 libsbi-objs-y += ebi/iomngr/iomngr.o
+libsbi-objs-y += ebi/tklock.o

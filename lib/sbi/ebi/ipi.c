@@ -1,77 +1,67 @@
-#include <sbi/ebi/ipi.h>
-#include <sbi/ebi/enclave.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/ebi/enclave.h>
+#include <sbi/ebi/iomngr.h>
+#include <sbi/ebi/ipi.h>
 #include <sbi/riscv_asm.h>
+#include <util/gnu_attribute.h>
 
-static uint32_t ipi_ebi_halt_event = SBI_IPI_EVENT_MAX;
-static uint32_t ipi_ebi_resume_event = SBI_IPI_EVENT_MAX;
+#define EBI_DEFINE_IPI_EVENT(event_name)                              \
+    static uint32_t ipi_ebi_##event_name##_event = SBI_IPI_EVENT_MAX; \
+    static void process_ipi_ebi_##event_name(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
 
-static void process_ipi_ebi_halt(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
+#define EBI_DEFINE_IPI_OPS(ops_name, event_name)                   \
+    static struct sbi_ipi_event_ops ipi_ebi_##event_name##_ops = { \
+        .name = ops_name,                                          \
+        .process = process_ipi_ebi_##event_name,                   \
+    };
+
+#define EBI_DEFINE_IPI_FUNC(event_name)                                         \
+    int ipi_send_ebi_##event_name(ulong hmask)                                  \
+    {                                                                           \
+        return sbi_ipi_send_many(hmask, 0, ipi_ebi_##event_name##_event, NULL); \
+    }
+
+EBI_DEFINE_IPI_EVENT(halt)
 {
-    uint64_t hartid = current_hartid();
-    // uint64_t eid = get_eid_for_hart(hartid);
-
+    __unused uint64_t hartid = current_hartid();
     sbi_debug("Hart #%lu received ipi_ebi_halt\n", hartid);
     ebi_sm_halt(regs);
-    // enclave_t* enc = get_enclave_by_eid(eid);
-    // if (regs && eid && enc->status == ENC_RUN) {
-    //     sbi_debug("SM suspending Enc #%lu\n", eid);
-    //     suspend_enclave(eid, regs);
-    //     // regs->mepc += 4;
-    //     // set_eid_for_hart(hartid, eid);
-    //     enc->status = ENC_HALT_BY_SM;
-    // }
 }
 
-static void process_ipi_ebi_resume(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
+EBI_DEFINE_IPI_EVENT(resume)
 {
-    // uint64_t hartid = current_hartid();
+    sbi_debug("Hart #%u received ipi_ebi_resume\n", current_hartid());
     ebi_sm_resume(regs);
-    // uint64_t eid = get_eid_for_hart(hartid);
-    // enclave_t* enc = get_enclave_by_eid(eid);
-    // sbi_debug("Hart #%lu received IPI_EBI_RESUME\n", hartid);
-    // sbi_debug("eid: %lu, status: %u\n", eid, enc->status);
-    // if (regs && eid && enc->status == ENC_HALT_BY_SM) {
-    //     resume_enclave(eid, regs);
-    // }
 }
 
-int ipi_send_ebi_halt(ulong hmask)
+EBI_DEFINE_IPI_EVENT(update_pmp)
 {
-    sbi_debug("Hart %u sending ipi_ebi_halt w/ hmask=%lx\n", current_hartid(), hmask);
-    return sbi_ipi_send_many(hmask, 0, ipi_ebi_halt_event, NULL);
+    // sbi_debug("Hart #%u received ipi_`ebi_update_pmp\n", current_hartid());
+    device_update_permission(get_current_eid());
 }
 
-int ipi_send_ebi_resume(ulong hmask)
-{
-    return sbi_ipi_send_many(hmask, 0, ipi_ebi_resume_event, NULL);
-}
+EBI_DEFINE_IPI_FUNC(halt)
+EBI_DEFINE_IPI_FUNC(resume)
+EBI_DEFINE_IPI_FUNC(update_pmp)
 
-static struct sbi_ipi_event_ops ipi_ebi_halt_ops = {
-    .name = "IPI_EBI_HALT",
-    .process = process_ipi_ebi_halt,
-};
-
-static struct sbi_ipi_event_ops ipi_ebi_resume_ops = {
-    .name = "IPI_EBI_RESUME",
-    .process = process_ipi_ebi_resume,
-};
+EBI_DEFINE_IPI_OPS("IPI_EBI_HALT", halt)
+EBI_DEFINE_IPI_OPS("IPI_EBI_RESUME", resume)
+EBI_DEFINE_IPI_OPS("IPI_EBI_UPDATE_PMP", update_pmp)
 
 int init_ipi(void)
 {
     int rc = 0;
+#define EBI_CREATE_IPI_EVENT(rc, event_name)                      \
+    do {                                                          \
+        (rc) = sbi_ipi_event_create(&ipi_ebi_##event_name##_ops); \
+        if ((rc) < 0)                                             \
+            return rc;                                            \
+        ipi_ebi_##event_name##_event = (rc);                      \
+    } while (0)
 
-    rc = sbi_ipi_event_create(&ipi_ebi_halt_ops);
-    if (rc < 0) {
-        return rc;
-    }
-    ipi_ebi_halt_event = rc;
-
-    rc = sbi_ipi_event_create(&ipi_ebi_resume_ops);
-    if (rc < 0) {
-        return rc;
-    }
-    ipi_ebi_resume_event = rc;
+    EBI_CREATE_IPI_EVENT(rc, halt);
+    EBI_CREATE_IPI_EVENT(rc, resume);
+    EBI_CREATE_IPI_EVENT(rc, update_pmp);
 
     return 0;
 }

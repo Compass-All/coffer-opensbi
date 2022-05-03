@@ -4,6 +4,7 @@
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/iomngr.h>
 
 int init_sm()
 {
@@ -24,6 +25,11 @@ int init_sm()
     }
 
     rc = init_ipi();
+    if (rc) {
+        return rc;
+    }
+
+    rc = init_device();
     if (rc) {
         return rc;
     }
