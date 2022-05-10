@@ -133,18 +133,6 @@ u64 get_hartid_by_entry(struct sbi_dlist *entry)
 	return sbi_list_entry(entry, enclave_desc_t, entry)->hartid;
 }
 
-void* get_pt_root(u64 eid)
-{
-	enclave_context_t* ctx;
-	if (eid == HOST_EID) {
-		ctx = &host_ctx[current_hartid()];
-	} else {
-		ctx = &enclave_ctx[eid];
-	}
-
-    return (void *)((ctx->satp & 0xFFFFFFFFFFF) << 12);
-}
-
 static void set_enclave_status(u64 eid, u8 status)
 {
 	if (eid > NUM_ENCLAVE)
@@ -370,7 +358,7 @@ static void save_context(u64 eid, struct sbi_trap_regs *regs)
 	save_umode_context(eid, regs);
 	save_csr_context(eid, regs);
 
-	dump_enclave_context(eid);
+	// dump_enclave_context(eid);
 }
 
 static void restore_context(u64 eid, struct sbi_trap_regs *regs)
@@ -378,7 +366,7 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 	restore_umode_context(eid, regs);
 	restore_csr_context(eid, regs);
 
-	dump_enclave_context(eid);
+	// dump_enclave_context(eid);
 }
 
 static void enclave_switch(
@@ -529,6 +517,7 @@ static void exit_enclave(u64 eid)
 	// free and clear enclave partitions
 
 	set_enclave_status(eid, ENCLAVE_FREE);
+	sbi_printf("\033[1;32m[exit_enclave] Enc#%lu EXIT@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\033[0m\n", eid);
 }
 
 
@@ -664,7 +653,7 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 
 	exit_enclave(current_eid);
 	enclave_switch(current_eid, HOST_EID, regs);
-	hartid_to_eid[current_eid] = 0;
+	hartid_to_eid[current_hartid()] = 0;
 
 	regs->a0 = ret;	// host context
 

@@ -4,6 +4,7 @@
 #include <sbi/ebi/ipi.h>
 #include <sbi/riscv_asm.h>
 #include <util/gnu_attribute.h>
+#include <sbi/ebi/pmp.h>
 
 #define EBI_DEFINE_IPI_EVENT(event_name)                              \
     static uint32_t ipi_ebi_##event_name##_event = SBI_IPI_EVENT_MAX; \
@@ -20,6 +21,12 @@
     {                                                                           \
         return sbi_ipi_send_many(hmask, 0, ipi_ebi_##event_name##_event, NULL); \
     }
+
+EBI_DEFINE_IPI_EVENT(init_pmp)
+{
+    sbi_debug("Hart #%u received ipi_ebi_init_pmp\n", current_hartid());
+    pmp_switch(get_current_eid());
+}
 
 EBI_DEFINE_IPI_EVENT(halt)
 {
@@ -40,10 +47,12 @@ EBI_DEFINE_IPI_EVENT(update_pmp)
     device_update_permission(get_current_eid());
 }
 
+EBI_DEFINE_IPI_FUNC(init_pmp)
 EBI_DEFINE_IPI_FUNC(halt)
 EBI_DEFINE_IPI_FUNC(resume)
 EBI_DEFINE_IPI_FUNC(update_pmp)
 
+EBI_DEFINE_IPI_OPS("IPI_EBI_INIT_PMP", init_pmp)
 EBI_DEFINE_IPI_OPS("IPI_EBI_HALT", halt)
 EBI_DEFINE_IPI_OPS("IPI_EBI_RESUME", resume)
 EBI_DEFINE_IPI_OPS("IPI_EBI_UPDATE_PMP", update_pmp)
@@ -59,9 +68,13 @@ int init_ipi(void)
         ipi_ebi_##event_name##_event = (rc);                      \
     } while (0)
 
+    EBI_CREATE_IPI_EVENT(rc, init_pmp);
     EBI_CREATE_IPI_EVENT(rc, halt);
     EBI_CREATE_IPI_EVENT(rc, resume);
     EBI_CREATE_IPI_EVENT(rc, update_pmp);
+
+    sbi_debug("send init_pmp\n");
+    ipi_send_ebi_init_pmp(-1);
 
     return 0;
 }

@@ -54,7 +54,7 @@ static void pmp_clear(void)
 void pmp_enable(int idx, paddr_t addr, usize size)
 {
 #ifndef PMP_DISABLED_FOR_TEST
-    sbi_debug("Enable: [%d] addr=0x%lx, size=0x%lx\n", idx, addr, size);
+    // sbi_debug("Enable: [%d] addr=0x%lx, size=0x%lx\n", idx, addr, size);
     PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, NA4);
     PMP_SET_IDX(2 * idx + 1, addr + size, PMP_ENABLE, TOR);
 #endif
@@ -76,12 +76,35 @@ void pmp_switch(u64 eid)
     sbi_debug("Switching PMP to #%lu\n", eid);
     pmp_clear();
     if (eid == HOST_EID) {
-        PMP_SET_IDX(0, -1, PMP_ENABLE, TOR);
-        // PMP_SET_IDX(2, MEMORY_POOL_START, PMP_DISABLE, NA4);
-        // PMP_SET_IDX(3, MEMORY_POOL_END, PMP_DISABLE, TOR);
+        // sbi_debug("Grant host\n");
+        // PMP_SET_IDX(0, -1, PMP_ENABLE, TOR);
+        // // PMP_SET_IDX(2, MEMORY_POOL_START, PMP_DISABLE, NA4);
+        // // PMP_SET_IDX(3, MEMORY_POOL_END, PMP_DISABLE, TOR);
+        // PMP_SET_IDX(0, 0, PMP_ENABLE, NA4);
+        PMP_SET_IDX(0, 0x140000000, PMP_ENABLE, TOR);
+        PMP_SET_IDX(2, 0x150000000, PMP_ENABLE, NA4);
+        PMP_SET_IDX(3, -1, PMP_ENABLE, TOR);
     } else {
-        sbi_debug("Grant #%lu\n", eid);
+        // sbi_debug("Grant #%lu\n", eid);
         partition_update_permission(eid);
+    }
+    // pmp_dump();
+#endif
+}
+
+__unused
+void pmp_dump(void)
+{
+#ifndef PMP_DISABLED_FOR_TEST
+    unsigned int i;
+    int rc;
+    ulong prot, addr, log2len;
+    for (i = 0; i < 2 * NUM_REGIONS + 2; i++) {
+        rc = pmp_get(i, &prot, &addr, &log2len);
+        if (rc) {
+            panic("PMP info read error!\n");
+        }
+        sbi_debug("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n", i, prot, addr, log2len);
     }
 #endif
 }

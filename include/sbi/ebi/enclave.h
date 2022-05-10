@@ -11,7 +11,6 @@ void init_enclave_desc();
 
 u64 get_eid_by_entry(struct sbi_dlist *entry);
 u64 get_hartid_by_entry(struct sbi_dlist *entry);
-void* get_pt_root(u64 eid);
 struct sbi_dlist* get_entry(u64 eid);
 
 int ebi_create_handler(struct sbi_trap_regs* regs);

@@ -8,9 +8,11 @@
 #include <sbi/ebi/tklock.h>
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_list.h>
+#include <sbi/sbi_string.h>
 #include <sbi/sbi_system.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <sbi/sbi_timer.h>
 
 typedef struct {
     u64 id;
@@ -82,12 +84,12 @@ static int device_register(device_t* device)
 static device_t* find_matching_device(paddr_t pa)
 {
     device_t *d, *ret = NULL;
-    sbi_debug("addr: %lx\n", pa);
+    // sbi_debug("addr: %lx\n", pa);
 
     spin_lock(&device_lock);
     sbi_list_for_each_entry(d, &device_list, entry)
     {
-        sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
+        // sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
         if (pa >= d->pa_start && pa < d->pa_start + d->size) {
             ret = d;
             break;
@@ -107,6 +109,11 @@ void device_update_permission(u64 eid)
     }
     d = enc_holding_device[eid];
     if (d) {
+        // sbi_DEBUG("Enc #%lu holding device #%lu\n", eid, d->id);
+        // sbi_DEBUG("Device #%lu holder #%lu\n", d->id, d->holder);
+        // if (d->holder != eid) {
+        //     panic("EID not match!\n");
+        // }
         pmp_enable(NUM_REGIONS, d->pa_start, d->size);
     } else {
         pmp_disable(NUM_REGIONS);
@@ -123,6 +130,10 @@ device_t test = {
 int init_device(void)
 {
     int rc = 0;
+
+    sbi_timer_set_delta(40000);
+
+    sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
 
     rc = device_register(&test);
@@ -145,12 +156,13 @@ void timer_schedule(struct sbi_trap_regs* regs)
     {
         wait_list = &d->waiting_list;
         if (wait_list->next != wait_list) {
-            sbi_DEBUG("checkpoint\n");
+            // sbi_DEBUG("checkpoint\n");
             enc_entry = wait_list->next;
             if (d->holder) {
                 sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
             }
             release_device(d->holder);
+            flush_tlb();
             // eid = get_eid_by_entry(enc_entry);
             // show(eid);
             // hold_device(eid, d);
@@ -182,6 +194,11 @@ void timer_schedule(struct sbi_trap_regs* regs)
 
 paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
 
+static void* get_pt_root(void)
+{
+    return (void *)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
+}
+
 int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
 {
     // ulong old_level = disable_intr();
@@ -190,29 +207,38 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     paddr_t pa;
     int rc = 0;
     device_t* device;
-    if (eid != HOST_EID) {
-        sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
-        show(get_pt_root(eid));
-        pa = get_pa(get_pt_root(eid), va);
-        sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
-        device = find_matching_device(pa);
-        if (device) {
-            sbi_DEBUG("#%lu waiting for device %lu\n", eid, device->id);
-            enc_entry = get_entry(eid);
-            sbi_list_add_tail(enc_entry, &device->waiting_list);
-            // ebi_sm_halt(regs);
-            tklock_fetch(&device->lock);
-            hold_device(eid, device);
-            device->holder = eid;
-            device_update_permission(eid);
-            rc = 1;
-        }
-    } else {
-        // FIXME temporary solution
-        // Let host OS wait until ??????
-        regs->mepc -= 4;
+    // if (eid != HOST_EID) {
+    // show(current_hartid());
+    // sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
+    // show(regs->mepc);
+    // if (eid == HOST_EID && va == 0xace00000)
+    //     panic("wtf?\n");
+    // show(csr_read(satp));
+    // show(get_pt_root());
+    flush_tlb();
+    pa = get_pa(get_pt_root(), va);
+    // sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
+    // pmp_dump();
+    device = find_matching_device(pa);
+    if (device) {
+        sbi_DEBUG("#%lu waiting for device %lu\n", eid, device->id);
+        enc_entry = get_entry(eid);
+        sbi_list_add_tail(enc_entry, &device->waiting_list);
+        // ebi_sm_halt(regs);
+        tklock_fetch(&device->lock);
+        hold_device(eid, device);
+        sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
+        device->holder = eid;
+        device_update_permission(eid);
         rc = 1;
     }
+    // sbi_DEBUG("rc: %d\n", rc);
+    // } else {
+    //     // FIXME temporary solution
+    //     // Let host OS wait until ??????
+    //     regs->mepc -= 4;
+    //     rc = 1;
+    // }
     // restore_intr(old_level);
     return rc;
 }
