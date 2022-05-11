@@ -423,7 +423,12 @@ static load_info_t enter_enclave(
 	show(umode_payload_host_va);
 	show(umode_payload_size);
 
-	umode_payload_pa_start = alloc_partitions_for_enclave(eid, 1);
+	usize number_of_partitions = 
+		PARTITION_UP(umode_payload_size) / PARTITION_SIZE;
+	show(number_of_partitions);
+
+	umode_payload_pa_start =
+		alloc_partitions_for_enclave(eid, number_of_partitions);
 	show(umode_payload_pa_start);
 
 	copy_from_user(
