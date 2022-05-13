@@ -99,6 +99,7 @@ void pmp_dump(void)
     unsigned int i;
     int rc;
     ulong prot, addr, log2len;
+    show(current_hartid());
     for (i = 0; i < 2 * NUM_REGIONS + 2; i++) {
         rc = pmp_get(i, &prot, &addr, &log2len);
         if (rc) {

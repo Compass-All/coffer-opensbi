@@ -131,7 +131,7 @@ int init_device(void)
 {
     int rc = 0;
 
-    sbi_timer_set_delta(40000);
+    sbi_timer_set_delta(5000);
 
     sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
@@ -144,9 +144,10 @@ int init_device(void)
 
 void timer_schedule(struct sbi_trap_regs* regs)
 {
-    ulong old_level = disable_intr();
-    struct sbi_dlist *device_list = get_device_list(), *wait_list;
+    // ulong old_level = disable_intr();
+    struct sbi_dlist *device_list = get_device_list();
     struct sbi_dlist* enc_entry;
+    volatile struct sbi_dlist *wait_list;
     device_t* d;
     // u64 eid;
     // ulong hmask = 0;
@@ -156,7 +157,8 @@ void timer_schedule(struct sbi_trap_regs* regs)
     {
         wait_list = &d->waiting_list;
         if (wait_list->next != wait_list) {
-            // sbi_DEBUG("checkpoint\n");
+            sbi_DEBUG("checkpoint\n");
+            show(d->holder);
             enc_entry = wait_list->next;
             if (d->holder) {
                 sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
@@ -184,7 +186,7 @@ void timer_schedule(struct sbi_trap_regs* regs)
         }
         d->holder = HOST_EID;
     }
-    restore_intr(old_level);
+    // restore_intr(old_level);
     release_device_list();
 
     ipi_send_ebi_update_pmp(-1);
@@ -209,7 +211,7 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     device_t* device;
     // if (eid != HOST_EID) {
     // show(current_hartid());
-    // sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
+    sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
     // show(regs->mepc);
     // if (eid == HOST_EID && va == 0xace00000)
     //     panic("wtf?\n");
@@ -217,18 +219,18 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     // show(get_pt_root());
     flush_tlb();
     pa = get_pa(get_pt_root(), va);
-    // sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
+    sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
     // pmp_dump();
     device = find_matching_device(pa);
     if (device) {
-        sbi_DEBUG("#%lu waiting for device %lu\n", eid, device->id);
+        sbi_DEBUG("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
         enc_entry = get_entry(eid);
         sbi_list_add_tail(enc_entry, &device->waiting_list);
         // ebi_sm_halt(regs);
         tklock_fetch(&device->lock);
+        device->holder = eid;
         hold_device(eid, device);
         sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
-        device->holder = eid;
         device_update_permission(eid);
         rc = 1;
     }

@@ -250,15 +250,15 @@ static usize load_smode_payload(paddr_t dest_paddr)
 static enclave_context_t *get_context_by_eid(u64 eid)
 {
 	if (eid == HOST_EID) {
-		sbi_debug("host os context\n");
+		// sbi_debug("host os context\n");
 		u32 hart_id = current_hartid();
- 		show(hart_id);
+ 		// show(hart_id);
 		return &host_ctx[hart_id];
 	} else {
 		if (eid > NUM_ENCLAVE)
 			panic("Invalid eid\n");
-		sbi_debug("enclave 0x%lx context\n", eid);
-		show(eid);
+		// sbi_debug("enclave 0x%lx context\n", eid);
+		// show(eid);
 		return &enclave_ctx[eid];
 	}
 }
@@ -411,7 +411,7 @@ static boot_info_t create_enclave()
 
 	enclave_memory_init(eid);
 	enclave_pa_start = alloc_partitions_for_enclave(eid, 1);
-	show(enclave_pa_start);
+	// show(enclave_pa_start);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
 
@@ -449,13 +449,13 @@ static load_info_t enter_enclave(
 		panic("Error: Enclave not in idle state!\n");
 	}
 
-	show(argc);
-	show(argv);
-	show(umode_payload_host_va);
-	show(umode_payload_size);
+	// show(argc);
+	// show(argv);
+	// show(umode_payload_host_va);
+	// show(umode_payload_size);
 
 	umode_payload_pa_start = alloc_partitions_for_enclave(eid, 1);
-	show(umode_payload_pa_start);
+	// show(umode_payload_pa_start);
 
 	copy_from_user(
 		umode_payload_pa_start,
@@ -466,15 +466,15 @@ static load_info_t enter_enclave(
 	umode_arg_addr = PAGE_UP(
 		umode_payload_pa_start + umode_payload_size
 	);
-	show(umode_arg_addr);
+	// show(umode_arg_addr);
 
 	u64 *host_argv_pointer = (u64 *)argv;
 	u8	*enclave_arg_ptr = (u8 *)(umode_arg_addr + sizeof(u64) * argc);
 	for (int i = 0; i < argc; i++) {
-		show(i);
+		// show(i);
 
 		vaddr_t argv_i = sbi_load_u64(host_argv_pointer, &dummy_trap);
-		show(argv_i);
+		// show(argv_i);
 
 		*(u64 *)(umode_arg_addr + sizeof(u64) * i) =
 			(u64)enclave_arg_ptr;
@@ -536,6 +536,7 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	show(current_hartid());
 	show(hartid_to_eid[current_hartid()]);
 	sbi_debug("hart #%u enc #%lu\n", current_hartid(), boot_info.eid);
+	// pmp_dump();
 
 	regs->a0 = boot_info.eid;
 	regs->a1 = boot_info.smode_payload_pa_start;
@@ -571,8 +572,8 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 		umode_payload_host_va,
 		umode_payload_host_size
 	);
-	show(load_info.umode_payload_pa_start);
-	show(load_info.umode_payload_size);
+	// show(load_info.umode_payload_pa_start);
+	// show(load_info.umode_payload_size);
 
 	enclave_switch(HOST_EID, eid, regs);
 
@@ -580,9 +581,10 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	regs->a1 = load_info.umode_payload_size;
 	regs->a2 = argc;
 
-	show(regs->a0);
-	show(regs->a1);
-	show(regs->a2);
+	// show(regs->a0);
+	// show(regs->a1);
+	// show(regs->a2);
+	// pmp_dump();
 
 	return 0;
 }

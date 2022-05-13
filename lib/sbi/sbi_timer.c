@@ -88,9 +88,9 @@ void sbi_timer_event_start(u64 next_event)
 
 void sbi_timer_process(struct sbi_trap_regs* regs)
 {
-	timer_schedule(regs);
 	csr_clear(CSR_MIE, MIP_MTIP);
 	csr_set(CSR_MIP, MIP_STIP);
+    timer_schedule(regs);
 }
 
 int sbi_timer_init(struct sbi_scratch *scratch, bool cold_boot)
