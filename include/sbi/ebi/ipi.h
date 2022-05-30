@@ -5,7 +5,7 @@
 
 #define EBI_DECLARE_IPI_FUNC(event_name) int ipi_send_ebi_##event_name(ulong mask);
 
-EBI_DECLARE_IPI_FUNC(init_pmp)
+EBI_DECLARE_IPI_FUNC(postboot_init)
 EBI_DECLARE_IPI_FUNC(halt)
 EBI_DECLARE_IPI_FUNC(resume)
 EBI_DECLARE_IPI_FUNC(update_pmp)

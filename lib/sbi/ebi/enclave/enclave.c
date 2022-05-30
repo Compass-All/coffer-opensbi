@@ -16,6 +16,7 @@
 #include <sbi/ebi/memory_util.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/sbi_list.h>
+#include <sbi/ebi/iomngr.h>
 
 typedef struct {
 	u64	eid;
@@ -178,7 +179,7 @@ static u64 allocate_free_eid()
 		// since we need to get and set within the same critical section
 		spin_lock(&enclave_desc[i].lock);
 		if (enclave_desc[i].status == ENCLAVE_FREE) {
-			sbi_debug("Free eid: 0x%lx\n", i);
+			// sbi_debug("Free eid: 0x%lx\n", i);
 			free_eid = i;
 			enclave_desc[i].status = ENCLAVE_INIT;
 			spin_unlock(&enclave_desc[i].lock);
@@ -265,7 +266,7 @@ static enclave_context_t *get_context_by_eid(u64 eid)
 
 static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
 {
-	sbi_debug("Saving umode context\n");
+	// sbi_debug("Saving umode context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 	sbi_memcpy(
 		context->regs,
@@ -276,7 +277,7 @@ static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
 
 static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
 {
-	sbi_debug("Restoring umode context\n");
+	// sbi_debug("Restoring umode context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 	sbi_memcpy(
 		regs,
@@ -287,7 +288,7 @@ static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
 
 static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 {
-	sbi_debug("Saving csr context\n");
+	// sbi_debug("Saving csr context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 
 	context->mepc		= regs->mepc;
@@ -305,7 +306,7 @@ static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 
 static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 {
-	sbi_debug("Restoring csr context\n");
+	// sbi_debug("Restoring csr context\n");
 	enclave_context_t *context = get_context_by_eid(eid);
 
 	regs->mepc		= context->mepc;
@@ -515,9 +516,10 @@ static void halt_enclave(u64 eid)
 static void exit_enclave(u64 eid)
 {
 	// free and clear enclave partitions
+	clear_device(eid);
 
 	set_enclave_status(eid, ENCLAVE_FREE);
-	sbi_printf("\033[1;32m[exit_enclave] Enc#%lu EXIT@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\033[0m\n", eid);
+	// sbi_printf("\033[1;32m[exit_enclave] Enc#%lu EXIT@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\033[0m\n", eid);
 }
 
 

@@ -44,7 +44,7 @@
 static void pmp_clear(void)
 {
     int i;
-    sbi_debug("Clear\n");
+    // sbi_debug("Clear\n");
     for (i = 0; i < 2 * NUM_REGIONS + 2; ++i) {
         PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
     }

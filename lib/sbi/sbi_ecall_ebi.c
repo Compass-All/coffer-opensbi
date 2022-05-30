@@ -27,7 +27,12 @@ static int sbi_ecall_ebi_handler(
     show(funcid);
 
     if (unlikely(first_time)) {
-        ipi_send_ebi_init_pmp(-1);
+        ipi_send_ebi_postboot_init(-1);
+    // u64* sifive_mtimecmp = (void*)0x02004000;
+    // for (int i = 0; i < 4; i++) {
+    //     show(sifive_mtimecmp[i]);
+    //     sifive_mtimecmp[i] = 50000000;
+    // }
         first_time = false;
     }
 

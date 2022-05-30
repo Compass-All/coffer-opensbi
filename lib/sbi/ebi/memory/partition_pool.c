@@ -71,9 +71,9 @@ void partition_update_permission(u64 eid)
 	int i;
 	show(mem_regions[eid].cnt);
 	for (i = 0; i < mem_regions[eid].cnt; i++) {
-		show(i);
-		show(mem_regions[eid].pa[i]);
-		show(mem_regions[eid].size[i]);
+		// show(i);
+		// show(mem_regions[eid].pa[i]);
+		// show(mem_regions[eid].size[i]);
 		pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
 	}
 }

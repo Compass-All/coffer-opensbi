@@ -3,6 +3,7 @@
 #include <memory/page_table.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/tklock.h>
@@ -10,9 +11,9 @@
 #include <sbi/sbi_list.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_system.h>
+#include <sbi/sbi_timer.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
-#include <sbi/sbi_timer.h>
 
 typedef struct {
     u64 id;
@@ -20,7 +21,7 @@ typedef struct {
     paddr_t pa_start;
     size_t size;
 
-    u64 holder;
+    volatile u64 holder;
 
     struct sbi_dlist entry;
     struct sbi_dlist waiting_list;
@@ -47,12 +48,27 @@ static void release_device_list(void)
 
 static void hold_device(u64 eid, device_t* d)
 {
+    tklock_fetch(&d->lock);
+    d->holder = eid;
     enc_holding_device[eid] = d;
 }
 
 static void release_device(u64 eid)
 {
+    device_t* d = enc_holding_device[eid];
     enc_holding_device[eid] = NULL;
+    d->holder = HOST_EID;
+    tklock_release(&d->lock);
+}
+
+void clear_device(u64 eid)
+{
+    get_device_list();
+    if (enc_holding_device[eid]) {
+        release_device(eid);
+    }
+    pmp_disable(NUM_REGIONS);
+    release_device_list();
 }
 
 static int device_register(device_t* device)
@@ -102,7 +118,7 @@ static device_t* find_matching_device(paddr_t pa)
 
 void device_update_permission(u64 eid)
 {
-    device_t* d;
+    volatile device_t* d;
     if (eid != get_current_eid()) {
         show(eid);
         panic("Cannot update device permission for offline enclave!\n");
@@ -125,29 +141,54 @@ device_t test = {
     .pa_start = 0x140000000,
     .size = 0x200000,
 };
+
+device_t uart = {
+    .pa_start = 0x10011000,
+    .size = 0x400,
+};
 //////       //////
 
 int init_device(void)
 {
     int rc = 0;
 
-    sbi_timer_set_delta(5000);
+    u64* sifive_mtimecmp = (void*)0x02004000;
+    for (int i = 0; i < 4; i++) {
+        show(sifive_mtimecmp[i]);
+        sifive_mtimecmp[i] = 5000;
+    }
 
     sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
 
     rc = device_register(&test);
+    if (rc) {
+        return rc;
+    }
+
+    rc = device_register(&uart);
+    if (rc) {
+        return rc;
+    }
 
     SPIN_LOCK_INIT(&device_lock);
     return rc;
 }
 
+typedef struct {
+    u64 eid;
+    u8 status;
+    int hartid;
+    spinlock_t lock;
+    struct sbi_dlist entry;
+} enclave_desc_t;
+
 void timer_schedule(struct sbi_trap_regs* regs)
 {
     // ulong old_level = disable_intr();
-    struct sbi_dlist *device_list = get_device_list();
-    struct sbi_dlist* enc_entry;
-    volatile struct sbi_dlist *wait_list;
+    struct sbi_dlist* device_list = get_device_list();
+    // __unused struct sbi_dlist* enc_entry;
+    volatile struct sbi_dlist* wait_list;
     device_t* d;
     // u64 eid;
     // ulong hmask = 0;
@@ -157,19 +198,24 @@ void timer_schedule(struct sbi_trap_regs* regs)
     {
         wait_list = &d->waiting_list;
         if (wait_list->next != wait_list) {
-            sbi_DEBUG("checkpoint\n");
-            show(d->holder);
-            enc_entry = wait_list->next;
-            if (d->holder) {
-                sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
-            }
+            // sbi_DEBUG("checkpoint\n");
+            // show(d->holder);
+            // enc_entry = wait_list->next;
+            // if (d->holder) {
+            // show(sbi_list_entry(enc_entry, enclave_desc_t, entry)->eid);
+            // sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
+            // }
             release_device(d->holder);
-            flush_tlb();
+            // flush_tlb();
+            // d->holder = HOST_EID;
             // eid = get_eid_by_entry(enc_entry);
             // show(eid);
             // hold_device(eid, d);
             // d->holder = eid;
-            sbi_list_del_init(enc_entry);
+            // sbi_list_del_init(enc_entry);
+            // if (wait_list->next == wait_list) {
+            //     sbi_debug("list empty\n");
+            // }
 
             // if (eid == HOST_EID) {
 
@@ -180,11 +226,16 @@ void timer_schedule(struct sbi_trap_regs* regs)
             //     ebi_sm_resume(regs);
             // }
             // show(hmask);
-            tklock_release(&d->lock);
+            // tklock_release(&d->lock);
             // } else {
             //     d->holder = HOST_EID;
+            // } else {
+            //     if (d->holder != HOST_EID) {
+            //         release_device(d->holder);
+            //         // flush_tlb();
+            //         d->holder = HOST_EID;
+            //     }
         }
-        d->holder = HOST_EID;
     }
     // restore_intr(old_level);
     release_device_list();
@@ -198,7 +249,7 @@ paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
 
 static void* get_pt_root(void)
 {
-    return (void *)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
+    return (void*)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
 }
 
 int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
@@ -227,10 +278,14 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
         enc_entry = get_entry(eid);
         sbi_list_add_tail(enc_entry, &device->waiting_list);
         // ebi_sm_halt(regs);
-        tklock_fetch(&device->lock);
-        device->holder = eid;
+        // tklock_fetch(&device->lock);
+        // device->holder = eid;
         hold_device(eid, device);
-        sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
+        sbi_list_del_init(enc_entry);
+        // sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
+        //     if (device->waiting_list.next == &device->waiting_list) {
+        //         sbi_debug("list empty\n");
+        //     }
         device_update_permission(eid);
         rc = 1;
     }
