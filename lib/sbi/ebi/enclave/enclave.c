@@ -31,7 +31,7 @@ typedef struct {
 #define HARTID_OFFLINE	-1
 	int	hartid;
 	spinlock_t lock;
-	struct sbi_dlist entry;
+	// struct sbi_dlist entry;
 } enclave_desc_t;
 
 typedef struct {
@@ -81,7 +81,7 @@ void init_enclave_desc()
 			.hartid = HARTID_OFFLINE
 		};
 		SPIN_LOCK_INIT(&enclave_desc[i].lock);
-		SBI_INIT_LIST_HEAD(&enclave_desc[i].entry);
+		// SBI_INIT_LIST_HEAD(&enclave_desc[i].entry);
 	}
 
 	for (u64 i = 0; i < NUM_CORES; i++) {
@@ -90,7 +90,7 @@ void init_enclave_desc()
 			.hartid = i
 		};
 		SPIN_LOCK_INIT(&host_desc[i].lock);
-		SBI_INIT_LIST_HEAD(&host_desc[i].entry);
+		// SBI_INIT_LIST_HEAD(&host_desc[i].entry);
 	}
 }
 
@@ -119,20 +119,20 @@ u8 get_enclave_status(u64 eid)
 	return status;
 }
 
-struct sbi_dlist* get_entry(u64 eid)
-{
-	return &enclave_desc[eid].entry;
-}
+// struct sbi_dlist* get_entry(u64 eid)
+// {
+// 	return &enclave_desc[eid].entry;
+// }
 
-u64 get_eid_by_entry(struct sbi_dlist *entry)
-{
-	return sbi_list_entry(entry, enclave_desc_t, entry)->eid;
-}
+// u64 get_eid_by_entry(struct sbi_dlist *entry)
+// {
+// 	return sbi_list_entry(entry, enclave_desc_t, entry)->eid;
+// }
 
-u64 get_hartid_by_entry(struct sbi_dlist *entry)
-{
-	return sbi_list_entry(entry, enclave_desc_t, entry)->hartid;
-}
+// u64 get_hartid_by_entry(struct sbi_dlist *entry)
+// {
+// 	return sbi_list_entry(entry, enclave_desc_t, entry)->hartid;
+// }
 
 static void set_enclave_status(u64 eid, u8 status)
 {
@@ -601,7 +601,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	// 	panic("Error: host cannot be suspended!\n");
 
 	u8 status = get_enclave_status(current_eid);
-	sbi_debug("Enc #%lu status=%d\n", current_eid, status);
+	// sbi_debug("Enc #%lu status=%d\n", current_eid, status);
 	if (status != ENCLAVE_RUN && status != ENCLAVE_INIT)
 		panic("Error: Enclave not running!\n");
 
