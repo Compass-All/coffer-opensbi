@@ -3,4 +3,4 @@
 
 int init_sm();
 
-#endif // EBI_ENCLAVE_H
+#endif // EBI_SM_H

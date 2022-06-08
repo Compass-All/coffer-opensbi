@@ -1,15 +1,17 @@
-// deprecated
+#ifndef EBI_IPI_H
+#define EBI_IPI_H
 
-// #ifndef EBI_IPI_H
-// #define EBI_IPI_H
+#include <sbi/sbi_ipi.h>
 
-// #include <sbi/sbi_ipi.h>
-// #include <sbi/sbi_types.h>
+#define EBI_DECLARE_IPI_FUNC(event_name) int ipi_send_ebi_##event_name(ulong mask);
 
-// extern struct sbi_ipi_event_ops ipi_ebi_suspend_ops, ipi_ebi_resume_ops;
-// extern uint32_t ipi_ebi_suspend_event, ipi_ebi_resume_event;
+EBI_DECLARE_IPI_FUNC(postboot_init)
+EBI_DECLARE_IPI_FUNC(halt)
+EBI_DECLARE_IPI_FUNC(resume)
+EBI_DECLARE_IPI_FUNC(update_pmp)
 
-// int ipi_send_ebi_suspend(void);
-// int ipi_send_ebi_resume(void);
+#undef EBI_DECLARE_IPI_FUNC
 
-// #endif // !EBI_IPI_H
+int init_ipi(void);
+
+#endif // !EBI_IPI_H

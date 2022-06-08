@@ -2,11 +2,16 @@
 
 #include <types.h>
 #include <sbi/sbi_trap.h>
+#include <sbi/sbi_list.h>
 
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
 
 void init_enclave_desc();
+
+// u64 get_eid_by_entry(struct sbi_dlist *entry);
+// u64 get_hartid_by_entry(struct sbi_dlist *entry);
+// struct sbi_dlist* get_entry(u64 eid);
 
 int ebi_create_handler(struct sbi_trap_regs* regs);
 int ebi_enter_handler(struct sbi_trap_regs* regs);
@@ -14,5 +19,8 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs);
 int ebi_resume_handler(struct sbi_trap_regs* regs);
 int ebi_exit_handler(struct sbi_trap_regs* regs);
 
+int ebi_sm_halt(struct sbi_trap_regs* regs);
+int ebi_sm_resume(struct sbi_trap_regs* regs);
+
 u8 get_enclave_status(u64 eid);
-u64 get_current_eid();
+u64 get_current_eid(void);

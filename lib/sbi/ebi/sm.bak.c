@@ -206,11 +206,11 @@ int init_sm(void)
         return rc;
     }
 
-    rc = sbi_ipi_event_create(&ipi_ebi_suspend_ops);
+    rc = sbi_ipi_event_create(&ipi_ebi_halt_ops);
     if (rc < 0) {
         return rc;
     }
-    ipi_ebi_suspend_event = rc;
+    ipi_ebi_halt_event = rc;
     rc = sbi_ipi_event_create(&ipi_ebi_resume_ops);
     if (rc < 0) {
         return rc;

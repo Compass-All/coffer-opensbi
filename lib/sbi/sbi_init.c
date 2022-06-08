@@ -264,12 +264,6 @@ static void __noreturn init_coldboot(struct sbi_scratch* scratch, u32 hartid)
         sbi_hart_hang();
     }
 
-    rc = init_sm();
-    if (rc) {
-        sbi_printf("%s: sm init failed (error %d)\n", __func__, rc);
-        sbi_hart_hang();
-    }
-
     sbi_boot_print_general(scratch);
 
     /*
@@ -291,6 +285,12 @@ static void __noreturn init_coldboot(struct sbi_scratch* scratch, u32 hartid)
     if (rc) {
         sbi_printf("%s: PMP configure failed (error %d)\n",
             __func__, rc);
+        sbi_hart_hang();
+    }
+
+    rc = init_sm();
+    if (rc) {
+        sbi_printf("%s: sm init failed (error %d)\n", __func__, rc);
         sbi_hart_hang();
     }
 

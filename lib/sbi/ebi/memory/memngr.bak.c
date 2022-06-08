@@ -2,7 +2,7 @@
 #include "mempool.h"
 #include <sbi/ebi/ipi.h>
 #include <sbi/riscv_asm.h>
-#include <sbi/riscv_encoding.h>
+// #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
@@ -23,13 +23,13 @@ static inline uintptr_t alloc_aux(region_t* enc_rgn, const region_t* avail_rgn, 
     return PN_TO_PA(enc_rgn->pn);
 }
 
-static region_t* find_smallest_region(enclave_ctx_t* ectx)
+static region_t* find_smallest_region(enclave_t* enc)
 {
-    region_t* ret = &ectx->mem_regions[0];
+    region_t* ret = &enc->mem_regions[0];
     int i;
-    for (i = 1; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
-        if (ectx->mem_regions[i].cnt < ret->cnt) {
-            ret = &ectx->mem_regions[i];
+    for (i = 1; i < PMP_REGION_MAX && enc->mem_regions[i].cnt; i++) {
+        if (enc->mem_regions[i].cnt < ret->cnt) {
+            ret = &enc->mem_regions[i];
         }
     }
     return ret;
@@ -173,7 +173,7 @@ static u32 region_migration(
 static int partition_swap(int p1, int p2)
 {
     int free_partition_index = -1;
-    int cur_eid = enclave_on_core[current_hartid()];
+    uint64_t cur_eid = get_eid_for_hart(current_hartid());
     region_t rg1, rg2, tmp;
     rg1 = (region_t) { memory_pool[p1].pn, 1 };
     rg2 = (region_t) { memory_pool[p2].pn, 1 };
@@ -238,7 +238,7 @@ static void page_compaction()
             continue;
         }
         if (i == MEMORY_POOL_PARTITION_NUM || memory_pool[i].owner != memory_pool[i - 1].owner) {
-            tmp_enc_regions = enclaves[memory_pool[i - 1].owner].mem_regions;
+            tmp_enc_regions = get_enclave_by_eid(memory_pool[i - 1].owner)->mem_regions;
             sbi_memset(tmp_enc_regions, 0, PMP_REGION_MAX * sizeof(region_t));
             tmp_enc_regions[0].pn = last;
             tmp_enc_regions[0].cnt = i - last;
@@ -268,7 +268,7 @@ uintptr_t out_of_memory()
 
 // core function of memory management
 // TODO(handle va, and memory migration)
-uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int num)
+uintptr_t alloc_partitions_for_enclave(enclave_t* enc, uintptr_t va, int num)
 {
     int i;
     uintptr_t eid;
@@ -276,7 +276,7 @@ uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int nu
     region_t* tmp;
     int tried_flag = 0;
     uintptr_t ret;
-    eid = ectx->id;
+    eid = enc->id;
 
     spin_lock(&memory_pool_lock);
     // 0. (optimization) check whether there is any section available
@@ -287,37 +287,37 @@ uintptr_t alloc_partitions_for_enclave(enclave_ctx_t* ectx, uintptr_t va, int nu
 
 extend:
     // 1. if the enclave is new-created, allocate partitions to free memory
-    if (ectx->mem_regions[0].cnt == 0) {
+    if (enc->mem_regions[0].cnt == 0) {
         avail = find_largest_free(0, -1, num);
         if (avail.cnt < num)
             goto compact;
-        return alloc_aux(&ectx->mem_regions[0], &avail, eid, va);
+        return alloc_aux(&enc->mem_regions[0], &avail, eid, va);
     }
 
     // 2. if available adjacent partitions exist, direct extend the current one
-    for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
-        avail = find_largest_nearby(ectx->mem_regions[i].pn - 1, -1,
+    for (i = 0; i < PMP_REGION_MAX && enc->mem_regions[i].cnt; i++) {
+        avail = find_largest_nearby(enc->mem_regions[i].pn - 1, -1,
             num);
         if (avail.cnt >= num) {
-            avail.cnt += ectx->mem_regions[i].cnt;
-            return alloc_aux(&ectx->mem_regions[i], &avail, eid, va);
+            avail.cnt += enc->mem_regions[i].cnt;
+            return alloc_aux(&enc->mem_regions[i], &avail, eid, va);
         }
-        avail = find_largest_nearby(ectx->mem_regions[i].pn + ectx->mem_regions[i].cnt, 1, num);
+        avail = find_largest_nearby(enc->mem_regions[i].pn + enc->mem_regions[i].cnt, 1, num);
         if (avail.cnt >= num) {
-            avail.pn = ectx->mem_regions[i].pn;
-            avail.cnt += ectx->mem_regions[i].cnt;
-            return alloc_aux(&ectx->mem_regions[i], &avail, eid, va);
+            avail.pn = enc->mem_regions[i].pn;
+            avail.cnt += enc->mem_regions[i].cnt;
+            return alloc_aux(&enc->mem_regions[i], &avail, eid, va);
         }
     }
 
     // 3. if extra PMP entry exists, direct allocate
     if (i < PMP_REGION_MAX) {
         avail = find_largest_free(0, -1, num);
-        return alloc_aux(&ectx->mem_regions[i], &avail, eid, va);
+        return alloc_aux(&enc->mem_regions[i], &avail, eid, va);
     }
 
     // 4. consider migrating to the largest free space
-    tmp = find_smallest_region(ectx);
+    tmp = find_smallest_region(enc);
     avail = find_largest_free(0, -1, tmp->cnt + num);
     if (avail.cnt >= tmp->cnt) {
         spin_unlock(&memory_pool_lock);
@@ -336,15 +336,11 @@ compact:
         spin_unlock(&memory_pool_lock);
         return out_of_memory();
     }
-    // Wait for initializing enclaves
-    if (ectx->status == ENC_LOAD) {
-        while (atomic_read(&num_initializing) != 1) { }
-    } else {
-        while (atomic_read(&num_initializing) != 0) { }
-    }
-    ipi_send_ebi_suspend();
+
+    wait_for_init_enclaves(enc);
+    ipi_send_ebi_halt(~(1UL << current_hartid()));
     page_compaction();
-    ipi_send_ebi_resume();
+    ipi_send_ebi_resume(~(1UL << current_hartid()));
     // Flush TLB and D-cache
     flush_tlb();
     sbi_debug("flush tlb finished\n");
@@ -355,15 +351,15 @@ compact:
     __builtin_unreachable();
 }
 
-void free_enclave_memory(enclave_ctx_t* ectx)
+void free_enclave_memory(enclave_t* enc)
 {
     int i, j;
 
-    for (i = 0; i < PMP_REGION_MAX && ectx->mem_regions[i].cnt; i++) {
-        sbi_memset((void*)PN_TO_PA(ectx->mem_regions[i].pn), 0,
-            ectx->mem_regions[i].cnt * PARTITION_SIZE);
-        for (j = 0; j < ectx->mem_regions[i].cnt; j++) {
-            memory_pool[j + ectx->mem_regions[i].pn].owner = -1;
+    for (i = 0; i < PMP_REGION_MAX && enc->mem_regions[i].cnt; i++) {
+        sbi_memset((void*)PN_TO_PA(enc->mem_regions[i].pn), 0,
+            enc->mem_regions[i].cnt * PARTITION_SIZE);
+        for (j = 0; j < enc->mem_regions[i].cnt; j++) {
+            memory_pool[j + enc->mem_regions[i].pn].owner = -1;
         }
     }
 }
