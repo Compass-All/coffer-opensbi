@@ -7,6 +7,8 @@
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_unpriv.h>
 #include <util/gnu_attribute.h>
+#include <types.h>
+#include <memory/page_table.h>
 
 static inline uintptr_t alloc_aux(region_t* enc_rgn, const region_t* avail_rgn, int owner, uintptr_t va)
 {
@@ -33,29 +35,6 @@ static region_t* find_smallest_region(enclave_ctx_t* ectx)
     return ret;
 }
 
-__unused static void update_tree_pte(uintptr_t root, uintptr_t pa_diff)
-{
-    pte_t* entry = (pte_t*)root;
-    uintptr_t next_level;
-    int i;
-
-    // FIXME Hardcoded number
-    for (i = 0; i < 512; ++i, ++entry) {
-        // Leaf PTE
-        if (entry->pte_r || entry->pte_w || entry->pte_x) {
-            return;
-        }
-        // Empty PTE
-        if (!entry->pte_v) {
-            continue;
-        }
-
-        entry->ppn += pa_diff >> EPAGE_SHIFT;
-        next_level = (uintptr_t)entry->ppn << EPAGE_SHIFT;
-        update_tree_pte(next_level, pa_diff);
-    }
-}
-
 static pte_t* get_pte(pte_t* root, uintptr_t va)
 {
     uintptr_t layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
@@ -64,10 +43,10 @@ static pte_t* get_pte(pte_t* root, uintptr_t va)
     int i;
     for (i = 0; i < 3; ++i) {
         tmp_entry = &root[layer_offset[i]];
-        if (!tmp_entry->pte_v) {
+        if (!tmp_entry->v) {
             return NULL;
         }
-        if ((tmp_entry->pte_r | tmp_entry->pte_w | tmp_entry->pte_x)) {
+        if ((tmp_entry->r | tmp_entry->w | tmp_entry->x)) {
             return tmp_entry;
         }
         root = (pte_t*)((uintptr_t)tmp_entry->ppn << EPAGE_SHIFT);
@@ -75,173 +54,120 @@ static pte_t* get_pte(pte_t* root, uintptr_t va)
     return NULL;
 }
 
-__unused static inverse_map_t* look_up_inverse_map(inverse_map_t* inv_map, uintptr_t pa)
+paddr_t get_pa(pte_t *table_root, vaddr_t va)
 {
-    // region search
-    // for (int i = 0; inv_map[i].pa && i < INVERSE_MAP_ENTRY_NUM; i++) {
-    // 	if (inv_map[i].pa <= pa
-    // 	&& pa < inv_map[i].pa + inv_map[i].count * EPAGE_SIZE)
-    // 		return &inv_map[i];
-    // }
-    if (!inv_map) {
-        return NULL;
-    }
-    // entry search (assume properly invoked)
-    for (int i = 0; inv_map[i].pa && i < INVERSE_MAP_ENTRY_NUM; i++) {
-        if (inv_map[i].pa == pa)
-            return &inv_map[i];
-    }
-
-    return NULL;
+	sv39_vaddr_t vaddr = va_to_sv39(va);
+	pte_t pte = *get_pte(table_root, va);
+	return (pte.ppn << PAGE_SHIFT) + vaddr.offset;
 }
 
-__unused static void update_leaf_pte(uintptr_t root, uintptr_t va, uintptr_t pa)
+static void update_page_table(
+    paddr_t root_addr,
+    usize   pa_diff,
+    paddr_t region_start,
+    paddr_t region_end
+)
 {
-    pte_t* entry = NULL;
-    // if (!root) {
-    //     return;
-    // }
-    entry = get_pte((pte_t*)root, va);
-    if (entry) {
-        entry->ppn = pa >> EPAGE_SHIFT;
+    pte_t *table_root = (pte_t *)root_addr;
+    const u32 number_of_pte = PAGE_SIZE / sizeof(pte_t);
+
+    for (int i = 0; i < number_of_pte; i++) {
+        pte_t *pte = &table_root[i];
+        if (pte->v == 0)
+            continue;
+
+        paddr_t paddr = (u64)pte->ppn << PAGE_SHIFT;
+        if (paddr >= region_start && paddr < region_end) {
+            show(paddr);
+            paddr += pa_diff;   // signed addition
+            pte->ppn = paddr >> PAGE_SHIFT;
+            show(paddr);
+        }
+
+        if (pte->r == 0 && pte->w == 0 && pte->x == 0) {
+            update_page_table(paddr, pa_diff, region_start, region_end);
+        }
     }
 }
 
-void debug()
+static u32 region_migration(
+    region_t *src_region,
+    region_t *dst_region,
+    int current_eid
+)
 {
-    sbi_debug("DEBUG!!!");
-}
+    paddr_t src_pa  = PN_TO_PA(src_region->pn);
+    paddr_t dst_pa  = PN_TO_PA(dst_region->pn);
+    usize   pa_diff = dst_pa - src_pa;
+    usize   migrated_sz = src_region->cnt << PARTITION_SHIFT;
+    int     src_owner = memory_pool[src_region->pn].owner;
+    enclave_ctx_t* ectx = &enclaves[src_owner];
+    paddr_t emod_manager_pa = ectx->start_pa;
+    paddr_t payload_pa = ectx->eapp_start;
+    paddr_t page_table_addr;
+    csr_satp_t satp;
+    u64     satp_value;
 
-static uint32_t region_migration(region_t* src_region, region_t* dst_region,
-    int current_id)
-{
-//     uintptr_t src_pa = PN_TO_PA(src_region->pn);
-//     uintptr_t dst_pa = PN_TO_PA(dst_region->pn);
-//     uintptr_t pa_diff = dst_pa - src_pa;
-//     uintptr_t migrated_sz = src_region->cnt << PARTITION_SHIFT;
-//     int src_owner = memory_pool[src_region->pn].owner;
-//     uintptr_t linear_start_va = memory_pool[src_region->pn].va;
-//     // uint32_t hartid		  = current_hartid();
-//     // uintptr_t eid		  = (uintptr_t)enclave_on_core[hartid];
-//     enclave_ctx_t* ectx = &enclaves[src_owner];
-//     bool in_pagetable = 0;
-//     uintptr_t *pt_root_addr = NULL, *offset_addr = NULL;
-//     inverse_map_t* inv_map_addr = NULL;
-//     uintptr_t pt_root = 0;
-//     int i, tmp_pn;
-//     uintptr_t va, satp, offset;
-//     inverse_map_t* inv_map_entry;
+#ifdef EBI_DEBUG
+    dump_partition_ownership();
+#endif
 
-//     pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
-//     if (pt_root_addr) {
-//         tmp_pn = ((uintptr_t)pt_root_addr - MEMORY_POOL_START) >> PARTITION_SHIFT;
-//         inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
-//         offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
-//         pt_root = *pt_root_addr;
+    sbi_debug("perfroming migration from PN#%d to PN#%d\n",
+        src_region->pn, dst_region->pn);
+    show(src_pa); show(dst_pa); show(pa_diff);
+    show(migrated_sz); show(src_owner);
 
-//         // 1. judge whether the region contains pagetable
-//         if (src_region->pn <= tmp_pn && tmp_pn < src_region->pn + src_region->cnt) {
-//             sbi_debug("the region to be migrated contains pagetable\n");
-//             in_pagetable = true;
-//         }
-//     } else {
-//         in_pagetable = false;
-//     }
-//     sbi_debug("perfroming migration from PN#%d to PN#%d, linear_start_va = 0x%lx\n", src_region->pn, dst_region->pn,
-//         linear_start_va);
+    // 1. copy and set owner
+    sbi_memcpy((void*)dst_pa, (void*)src_pa, migrated_sz);
+    for (int i = 0; i < src_region->cnt; i++)
+        memory_pool[dst_region->pn + i].owner = ectx->id;
 
-//     // 2. Copy, set VA&owner
-//     sbi_memcpy((void*)dst_pa, (void*)src_pa, migrated_sz);
-//     for (i = 0; i < src_region->cnt; i++) {
-//         memory_pool[dst_region->pn + i].owner = ectx->id;
-//         memory_pool[dst_region->pn + i].va = memory_pool[src_region->pn + i].va;
-//     }
+    // 2. if primary partition is migrated, update csr
+    if (emod_manager_pa >= src_pa
+        && emod_manager_pa <= src_pa + migrated_sz) {
+        sbi_debug("primary partition migrated\n");
+        ectx->start_pa                  += pa_diff;
+        ectx->emod_manager_start_pa_ptr += pa_diff;
+        ectx->payload_start_pa_ptr      += pa_diff;
+        *(u64 *)ectx->emod_manager_start_pa_ptr += pa_diff;
+        page_table_addr = ectx->start_pa + ectx->page_table_offset;
+        satp = (csr_satp_t) {
+            .ppn    = page_table_addr >> PAGE_SHIFT,
+            .asid   = 0,
+            .mode   = SATP_SV39,
+        };
+        satp_value = *(u64 *)&satp;
+        if (current_eid == src_owner) {
+            csr_write(CSR_SATP, satp_value);
+        } else {
+            ectx->ctx_csr.satp = satp_value;
+        }
+    }
+    // if payload partition is migrated, update context
+    if (payload_pa >= src_pa
+        && payload_pa <= src_pa + migrated_sz) {
+        sbi_debug("payload partition migrated\n");
+        ectx->eapp_start                    += pa_diff;
+        *(u64 *)ectx->payload_start_pa_ptr  += pa_diff;
+    }
+    
+    page_table_addr = ectx->start_pa + ectx->page_table_offset;
+    // 3. update_page_table
+    update_page_table(
+        page_table_addr,
+        pa_diff,
+        src_pa,
+        src_pa + migrated_sz
+    );
 
-//     tmp_pn = (ectx->start_pa - MEMORY_POOL_START) >> PARTITION_SHIFT;
-//     sbi_debug("tmp_pn: %d, src_region: region@{pn=%d, cnt=%d}\n", tmp_pn, src_region->pn, src_region->cnt);
-//     if (src_region->pn <= tmp_pn && tmp_pn < src_region->pn + src_region->cnt) {
-//         ectx->start_pa += pa_diff;
-//         sbi_debug("updtate start_pa:%lx\n", ectx->start_pa);
-//     }
+    // 4. free source
+    free_regions(src_region, 1);
 
-//     tmp_pn = (ectx->eapp_start - MEMORY_POOL_START) >> PARTITION_SHIFT;
-//     if (src_region->pn <= tmp_pn && tmp_pn < src_region->pn + src_region->cnt) {
-//         ectx->eapp_start += pa_diff;
-//         sbi_debug("updtate eapp_start:%lx\n", ectx->eapp_start);
-//     }
+#ifdef EBI_DEBUG
+    dump_partition_ownership();
+#endif
 
-//     // 3. For base module, calculate the new PA of pt_root,
-//     //    inv_map, and va_pa_offset.
-//     //    Update the enclave context, and their value accordingly
-//     if (in_pagetable) {
-//         ectx->pt_root_addr += pa_diff;
-//         ectx->inverse_map_addr += pa_diff;
-//         ectx->lmap_offset_addr += pa_diff;
-
-//         // ectx->drv_list += pa_diff;
-
-//         pt_root_addr = (uintptr_t*)ectx->pt_root_addr;
-//         inv_map_addr = (inverse_map_t*)ectx->inverse_map_addr;
-//         offset_addr = (uintptr_t*)ectx->lmap_offset_addr;
-
-//         // Update pt_root
-//         *pt_root_addr += pa_diff; // value of pt_root update
-//         pt_root = *pt_root_addr;
-//         satp = pt_root >> EPAGE_SHIFT;
-//         satp |= (uintptr_t)SATP_MODE_SV39 << 60;
-
-//         if (current_id == src_owner) {
-//             csr_write(CSR_SATP, satp);
-//         } else {
-//             ectx->ctx_csr.satp = satp;
-//         }
-
-//         *offset_addr -= pa_diff;
-//     }
-
-//     // 4. Update page table
-//     //	a. update tree PTE
-//     //	b. update leaf PTE
-//     //		For each PA in the section:
-//     //		(1). updates its linear map pte
-//     //		(2). check the inverse map, update the PTE if PA is
-//     //		     in the table and update the inverse map
-//     if (in_pagetable)
-//         update_tree_pte(pt_root, pa_diff);
-
-//     for (offset = 0; offset < migrated_sz; offset += EPAGE_SIZE) {
-//         update_leaf_pte(pt_root, linear_start_va + offset, dst_pa + offset);
-//     }
-
-//     for (offset = 0; offset < migrated_sz; offset += EPAGE_SIZE) {
-//         inv_map_entry = look_up_inverse_map((inverse_map_t*)inv_map_addr, src_pa + offset);
-//         if (src_pa + offset == 0x140d8f000) {
-//             sbi_debug("find it!\n");
-//             sbi_debug("find it inv_map_entry is inverse_map_t@{pa=0x%lx, va=0x%lx, cnt=%u}\n ", inv_map_entry->pa, inv_map_entry->va, inv_map_entry->count);
-//             debug();
-//         }
-//         if (inv_map_entry) {
-//             for (i = 0; i < inv_map_entry->count; i++) {
-//                 va = inv_map_entry->va + i * EPAGE_SIZE;
-//                 update_leaf_pte(pt_root, va,
-//                     inv_map_entry->pa + pa_diff + i * EPAGE_SIZE);
-//             }
-//             inv_map_entry->pa += pa_diff;
-//         }
-//     }
-
-//     // 5. Free the source sectino
-//     free_regions(src_region, 1);
-
-//     // flush_dcache_range(dst_pa, dst_pa + SECTION_SIZE);
-//     // invalidate_dcache_range(src_pa, src_pa + SECTION_SIZE);
-//     // if (!in_pagetable) {
-//     // 	flush_dcache_range(pt_root,
-//     // 			   pt_root + PAGE_DIR_POOL * EPAGE_SIZE);
-//     // }
-
-//     return dst_region->pn + src_region->cnt;
-    return 0;
+    return dst_region->pn + src_region->cnt;
 }
 
 static int partition_swap(int p1, int p2)

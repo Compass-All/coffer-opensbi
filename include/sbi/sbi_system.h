@@ -16,4 +16,6 @@ bool sbi_system_reset_supported(u32 reset_type, u32 reset_reason);
 
 void __noreturn sbi_system_reset(u32 reset_type, u32 reset_reason);
 
+void __noreturn panic(const char *panic_message);
+
 #endif

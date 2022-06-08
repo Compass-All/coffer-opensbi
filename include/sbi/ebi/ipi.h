@@ -1,13 +1,15 @@
-#ifndef EBI_IPI_H
-#define EBI_IPI_H
+// deprecated
 
-#include <sbi/sbi_ipi.h>
-#include <sbi/sbi_types.h>
+// #ifndef EBI_IPI_H
+// #define EBI_IPI_H
 
-extern struct sbi_ipi_event_ops ipi_ebi_suspend_ops, ipi_ebi_resume_ops;
-extern uint32_t ipi_ebi_suspend_event, ipi_ebi_resume_event;
+// #include <sbi/sbi_ipi.h>
+// #include <sbi/sbi_types.h>
 
-int ipi_send_ebi_suspend(void);
-int ipi_send_ebi_resume(void);
+// extern struct sbi_ipi_event_ops ipi_ebi_suspend_ops, ipi_ebi_resume_ops;
+// extern uint32_t ipi_ebi_suspend_event, ipi_ebi_resume_event;
 
-#endif // !EBI_IPI_H
+// int ipi_send_ebi_suspend(void);
+// int ipi_send_ebi_resume(void);
+
+// #endif // !EBI_IPI_H
