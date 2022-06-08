@@ -6,6 +6,7 @@
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/sbi_string.h>
 #include <memory/page_table.h>
+#include <sbi/sbi_console.h>
 
 // tmp
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
@@ -18,14 +19,14 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 
 	show(number_of_partitions);
 	show(count);
+	show(ret);
 
 	static int cleared = 0;
 	if (!cleared) {
 		sbi_memset(
 			(void *)base,
 			0,
-			// 0x30000000
-			0x800000
+			0x200000 * 210
 		);
 
 		cleared = 1;
