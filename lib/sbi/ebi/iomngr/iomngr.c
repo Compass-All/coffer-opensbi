@@ -182,75 +182,22 @@ int init_device(void)
     return rc;
 }
 
-typedef struct {
-    u64 eid;
-    u8 status;
-    int hartid;
-    spinlock_t lock;
-    // struct sbi_dlist entry;
-} enclave_desc_t;
-
 void timer_schedule(struct sbi_trap_regs* regs)
 {
-    // ulong old_level = disable_intr();
     struct sbi_dlist* device_list = get_device_list();
-    // __unused struct sbi_dlist* enc_entry;
-    // volatile struct sbi_dlist* wait_list;
     device_t* d;
-    // u64 eid;
-    // ulong hmask = 0;
 
-    // TODO How to deal with host OS?
     sbi_list_for_each_entry(d, device_list, entry)
     {
-        // wait_list = &d->waiting_list;
-        // if (wait_list->next != wait_list) {
         if (atomic_read(&d->num_waiting) != 0) {
-            // sbi_DEBUG("checkpoint\n");
-            // show(d->holder);
-            // enc_entry = wait_list->next;
-            // if (d->holder) {
-            // show(sbi_list_entry(enc_entry, enclave_desc_t, entry)->eid);
             sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
-            // }
             release_device(d->holder);
             flush_tlb();
-            // d->holder = HOST_EID;
-            // eid = get_eid_by_entry(enc_entry);
-            // show(eid);
-            // hold_device(eid, d);
-            // d->holder = eid;
-            // sbi_list_del_init(enc_entry);
-            // if (wait_list->next == wait_list) {
-            //     sbi_debug("list empty\n");
-            // }
-
-            // if (eid == HOST_EID) {
-
-            // } else
-            // if (eid != get_current_eid()) {
-            //     hmask |= 1UL << get_hartid_by_entry(enc_entry);
-            // } else {
-            //     ebi_sm_resume(regs);
-            // }
-            // show(hmask);
-            // tklock_release(&d->lock);
-            // } else {
-            //     d->holder = HOST_EID;
-            // } else {
-            //     if (d->holder != HOST_EID) {
-            //         release_device(d->holder);
-            //         // flush_tlb();
-            //         d->holder = HOST_EID;
-            //     }
         }
     }
-    // restore_intr(old_level);
     release_device_list();
 
     ipi_send_ebi_update_pmp(-1);
-    // if (hmask)
-    //     ipi_send_ebi_resume(hmask);
 }
 
 paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
@@ -262,48 +209,21 @@ static void* get_pt_root(void)
 
 int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
 {
-    // ulong old_level = disable_intr();
     u64 eid = get_current_eid();
-    // struct sbi_dlist* enc_entry;
     paddr_t pa;
     int rc = 0;
     device_t* device;
-    // if (eid != HOST_EID) {
-    // show(current_hartid());
     sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
-    // show(regs->mepc);
-    // if (eid == HOST_EID && va == 0xace00000)
-    //     panic("wtf?\n");
-    // show(csr_read(satp));
-    // show(get_pt_root());
     flush_tlb();
     pa = get_pa(get_pt_root(), va);
     sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
-    // pmp_dump();
     device = find_matching_device(pa);
     if (device) {
         sbi_DEBUG("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
-        // enc_entry = get_entry(eid);
-        // sbi_list_add_tail(enc_entry, &device->waiting_list);
-        // ebi_sm_halt(regs);
-        // tklock_fetch(&device->lock);
-        // device->holder = eid;
         hold_device(eid, device);
-        // sbi_list_del_init(enc_entry);
         sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
-        //     if (device->waiting_list.next == &device->waiting_list) {
-        //         sbi_debug("list empty\n");
-        //     }
         device_update_permission(eid);
         rc = 1;
     }
-    // sbi_DEBUG("rc: %d\n", rc);
-    // } else {
-    //     // FIXME temporary solution
-    //     // Let host OS wait until ??????
-    //     regs->mepc -= 4;
-    //     rc = 1;
-    // }
-    // restore_intr(old_level);
     return rc;
 }

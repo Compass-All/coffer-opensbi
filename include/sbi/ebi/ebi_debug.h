@@ -6,7 +6,7 @@
 #include <util/gnu_attribute.h>
 #include <sbi/riscv_asm.h>
 
-#define EBI_DEBUG
+// #define EBI_DEBUG
 
 #ifdef EBI_DEBUG
 #define sbi_debug(fmt, ...) sbi_printf("[%s] " fmt, __func__, ##__VA_ARGS__)
