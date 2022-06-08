@@ -5,7 +5,7 @@
 #include <types.h>
 #include <util/gnu_attribute.h>
 
-#define EBI_DEBUG
+// #define EBI_DEBUG
 #define EBI_EVAL
 
 #ifdef EBI_DEBUG
