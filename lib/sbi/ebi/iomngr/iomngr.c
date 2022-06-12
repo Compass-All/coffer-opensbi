@@ -37,6 +37,26 @@ static uint64_t device_num = 0;
 
 static device_t* enc_holding_device[NUM_ENCLAVE + 1];
 
+#ifdef EBI_EVAL
+u64 tick_start[NUM_ENCLAVE], tick_end[NUM_ENCLAVE];
+u64 wait_time[NUM_ENCLAVE];
+
+#define tick(eid)                              \
+    do {                                       \
+        asm volatile("rdcycle %0"              \
+                     : "=r"(tick_start[eid])); \
+    } while (0)
+#define tock(eid)                                          \
+    do {                                                   \
+        asm volatile("rdcycle %0"                          \
+                     : "=r"(tick_end[eid]));               \
+        wait_time[eid] += tick_end[eid] - tick_start[eid]; \
+    } while (0)
+#else
+#define tick(_)
+#define tock(_)
+#endif
+
 static struct sbi_dlist* get_device_list(void)
 {
     spin_lock(&device_lock);
@@ -51,7 +71,9 @@ static void release_device_list(void)
 static void hold_device(u64 eid, device_t* d)
 {
     atomic_add_return(&d->num_waiting, 1);
+    tick(eid);
     tklock_fetch(&d->lock);
+    tock(eid);
     atomic_sub_return(&d->num_waiting, 1);
     d->holder = eid;
     enc_holding_device[eid] = d;
@@ -137,8 +159,8 @@ void device_update_permission(u64 eid)
         // }
         pmp_enable(NUM_REGIONS, d->pa_start, d->size);
     } else {
-        if (eid)
-            sbi_DEBUG("Enc #%lu not holding device\n", eid);
+        // if (eid)
+        //     sbi_DEBUG("Enc #%lu not holding device\n", eid);
         pmp_disable(NUM_REGIONS);
     }
 }
