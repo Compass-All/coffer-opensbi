@@ -41,15 +41,13 @@ static device_t* enc_holding_device[NUM_ENCLAVE + 1];
 u64 tick_start[NUM_ENCLAVE], tick_end[NUM_ENCLAVE];
 u64 wait_time[NUM_ENCLAVE];
 
-#define tick(eid)                              \
-    do {                                       \
-        asm volatile("rdcycle %0"              \
-                     : "=r"(tick_start[eid])); \
+#define tick(eid)                           \
+    do {                                    \
+        tick_start[eid] = csr_read(mcycle); \
     } while (0)
 #define tock(eid)                                          \
     do {                                                   \
-        asm volatile("rdcycle %0"                          \
-                     : "=r"(tick_end[eid]));               \
+        tick_end[eid] = csr_read(mcycle);                  \
         wait_time[eid] += tick_end[eid] - tick_start[eid]; \
     } while (0)
 #else

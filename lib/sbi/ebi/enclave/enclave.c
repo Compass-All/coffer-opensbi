@@ -75,16 +75,14 @@ u64 create_tick[NUM_ENCLAVE], enter_tick[NUM_ENCLAVE];
 
 extern u64 wait_time[];
 
-#define tick(eid)                               \
-    do {                                        \
-        asm volatile("rdcycle %0"               \
-                     : "=r"(create_tick[eid])); \
-        wait_time[eid] = 0;                     \
+#define tick(eid)                            \
+    do {                                     \
+        create_tick[eid] = csr_read(mcycle); \
+        wait_time[eid] = 0;                  \
     } while (0)
-#define tock(eid)                              \
-    do {                                       \
-        asm volatile("rdcycle %0"              \
-                     : "=r"(enter_tick[eid])); \
+#define tock(eid)                           \
+    do {                                    \
+        enter_tick[eid] = csr_read(mcycle); \
     } while (0)
 #define show_time(eid) sbi_printf("\033[1;32m[EBI INFO] create tick: %lu, enter tick: %lu, wait ticks: %lu\033[0m\n", create_tick[eid], enter_tick[eid], wait_time[eid])
 #else
@@ -563,7 +561,7 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	show(boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
-	hartid_to_eid[current_hartid()] = boot_info.eid;
+	// hartid_to_eid[current_hartid()] = boot_info.eid;
 	show(current_hartid());
 	show(hartid_to_eid[current_hartid()]);
 	sbi_debug("hart #%u enc #%lu\n", current_hartid(), boot_info.eid);
@@ -591,10 +589,10 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	vaddr_t umode_payload_host_va 	= regs->a3;
 	usize	umode_payload_host_size	= regs->a4;
 
-	// u64 current_eid = get_current_eid();
+	u64 current_eid = get_current_eid();
 
-	// if (current_eid != HOST_EID)
-	// 	panic("Error: enclaves must be entered from host!\n");
+	if (current_eid != HOST_EID)
+		panic("Error: enclaves must be entered from host!\n");
 
 	load_info_t load_info = enter_enclave(
 		eid,
@@ -630,8 +628,8 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 
 	u64 current_eid = get_current_eid();
 
-	// if (current_eid == HOST_EID)
-	// 	panic("Error: host cannot be suspended!\n");
+	if (current_eid == HOST_EID)
+		panic("Error: host cannot be suspended!\n");
 
 	u8 status = get_enclave_status(current_eid);
 	// sbi_debug("Enc #%lu status=%d\n", current_eid, status);
@@ -654,10 +652,10 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	u64 eid 			= regs->a0;
 	u64 short_message	= regs->a1;
 
-	// u64 current_eid = get_current_eid();
+	u64 current_eid = get_current_eid();
 
-	// if (current_eid != HOST_EID)
-	// 	panic("Error: enclave cannot only be resumed from host!\n");
+	if (current_eid != HOST_EID)
+		panic("Error: enclave cannot only be resumed from host!\n");
 
 	u8 status = get_enclave_status(eid);
 	if (status != ENCLAVE_IDLE) {
