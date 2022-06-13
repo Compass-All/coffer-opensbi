@@ -23,11 +23,12 @@ void enclave_memory_init(u64 eid)
 	sbi_memset(&mem_regions[eid], 0, sizeof(region_t));
 }
 
+static const paddr_t base = 0x140000000UL; // TODO tmp
+
 // tmp
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
-	const paddr_t base = 0x140000000UL + PARTITION_SIZE; // TODO tmp
-	static usize count = 0;
+	static usize count = 1;
 
 	paddr_t ret = base + PARTITION_SIZE * count;
 	count += number_of_partitions;
@@ -35,14 +36,6 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 	// show(number_of_partitions);
 	// show(count);
 
-	static int cleared = 0;
-	if (!cleared) {
-		sbi_memset(
-			(void *)base,
-			0,
-			0x200000 * 210
-		);
-	}
 
 	// 	(void *)ret,
 	// 	0,
@@ -65,19 +58,20 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 void partition_update_permission(u64 eid)
 {
 	int i;
-	// show(mem_regions[eid].cnt);
+	show(mem_regions[eid].cnt);
 	for (i = 0; i < mem_regions[eid].cnt; i++) {
-		// show(i);
-		// show(mem_regions[eid].pa[i]);
-		// show(mem_regions[eid].size[i]);
+		show(i);
+		show(mem_regions[eid].pa[i]);
+		show(mem_regions[eid].size[i]);
 		pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
 	}
 }
 
 int init_partition_pool(void)
 {
-	sbi_memset(mem_regions, 0, (NUM_ENCLAVE + 1) * sizeof(region_t));
-	return 0;
+    sbi_memset((void*)base, 0, PARTITION_SIZE * 210);
+    sbi_memset(mem_regions, 0, (NUM_ENCLAVE + 1) * sizeof(region_t));
+    return 0;
 }
 
 int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
