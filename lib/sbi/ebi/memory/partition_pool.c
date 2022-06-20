@@ -42,6 +42,8 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 			0,
 			0x200000 * 210
 		);
+
+		cleared = 1;
 	}
 
 	// 	(void *)ret,
