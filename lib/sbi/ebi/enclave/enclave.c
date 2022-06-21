@@ -71,21 +71,26 @@ static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each co
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 
 #ifdef EBI_EVAL
-u64 create_tick[NUM_ENCLAVE], enter_tick[NUM_ENCLAVE];
+u64 create_tick[NUM_ENCLAVE], enter_tick[NUM_ENCLAVE], exit_tick[NUM_ENCLAVE];
 
 extern u64 wait_time[];
 
-#define tick(eid)                            \
+#define reset(eid)                            \
     do {                                     \
-        create_tick[eid] = csr_read(mcycle); \
+        create_tick[eid] = csr_read(time); \
         wait_time[eid] = 0;                  \
+    } while (0)
+#define tick(eid)                           \
+    do {                                    \
+        enter_tick[eid] = csr_read(time); \
     } while (0)
 #define tock(eid)                           \
     do {                                    \
-        enter_tick[eid] = csr_read(mcycle); \
+        exit_tick[eid] = csr_read(time); \
     } while (0)
-#define show_time(eid) sbi_printf("\033[1;32m[EBI INFO] create tick: %lu, enter tick: %lu, wait ticks: %lu\033[0m\n", create_tick[eid], enter_tick[eid], wait_time[eid])
+#define show_time(eid) sbi_printf("[EBI INFO] eid: %lu, create: %lu, enter: %lu, exit: %lu, wait: %lu\n", eid, create_tick[eid], enter_tick[eid], exit_tick[eid], wait_time[eid])
 #else
+#define reset(_)
 #define tick(_)
 #define tock(_)
 #define show_time(_)
@@ -552,13 +557,13 @@ static void exit_enclave(u64 eid)
 int ebi_create_handler(struct sbi_trap_regs* regs)
 {
 	u64 current_eid = get_current_eid();
-	tick(current_eid);
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be created from host!\n");
 
 	boot_info_t boot_info = create_enclave();
 	show(boot_info.eid);
+	reset(boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
 	// hartid_to_eid[current_hartid()] = boot_info.eid;
@@ -614,7 +619,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	// show(regs->a1);
 	// show(regs->a2);
 	// pmp_dump();
-	tock(eid);
+	tick(eid);
 #ifdef EBI_EVAL
 	show(enter_tick[eid]);
 #endif
@@ -685,6 +690,7 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	u8 status = get_enclave_status(current_eid);
 	if (status != ENCLAVE_RUN)
 		panic("Error: Enclave not running!\n");
+	tock(current_eid);
 	show_time(current_eid);
 
 	exit_enclave(current_eid);

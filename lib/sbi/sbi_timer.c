@@ -88,9 +88,9 @@ void sbi_timer_event_start(u64 next_event)
 
 void sbi_timer_process(struct sbi_trap_regs* regs)
 {
-	static const ulong interval = 500000;
+	static const ulong interval = 1000;
 	static ulong lasttime = 0;
-	ulong now = get_time_val(sbi_platform_thishart_ptr());
+	ulong now = csr_read(time);
 	if (now - lasttime >= interval) {
     	timer_schedule(regs);
 		lasttime = now;

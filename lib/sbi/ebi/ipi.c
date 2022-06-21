@@ -7,6 +7,11 @@
 #include <sbi/ebi/pmp.h>
 #include <sbi/sbi_timer.h>
 
+static inline void flush_tlb()
+{
+	asm volatile("sfence.vma");
+}
+
 #define EBI_DEFINE_IPI_EVENT(event_name)                              \
     static uint32_t ipi_ebi_##event_name##_event = SBI_IPI_EVENT_MAX; \
     static void process_ipi_ebi_##event_name(struct sbi_scratch* scratch, struct sbi_trap_regs* regs)
@@ -48,6 +53,7 @@ EBI_DEFINE_IPI_EVENT(update_pmp)
 {
     // sbi_debug("Hart #%u received ipi_`ebi_update_pmp\n", current_hartid());
     device_update_permission(get_current_eid());
+    flush_tlb();
 }
 
 EBI_DEFINE_IPI_FUNC(postboot_init)
