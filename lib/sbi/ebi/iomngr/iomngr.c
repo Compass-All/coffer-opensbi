@@ -43,11 +43,11 @@ u64 wait_time[NUM_ENCLAVE];
 
 #define tick(eid)                           \
     do {                                    \
-        tick_start[eid] = csr_read(mcycle); \
+        tick_start[eid] = csr_read(time); \
     } while (0)
 #define tock(eid)                                          \
     do {                                                   \
-        tick_end[eid] = csr_read(mcycle);                  \
+        tick_end[eid] = csr_read(time);                  \
         wait_time[eid] += tick_end[eid] - tick_start[eid]; \
     } while (0)
 #else
@@ -171,7 +171,7 @@ device_t test = {
 
 device_t uart = {
     .pa_start = 0x10011000,
-    .size = 0x400,
+    .size = 0x1000,
 };
 //////       //////
 
@@ -207,17 +207,19 @@ void timer_schedule(struct sbi_trap_regs* regs)
     struct sbi_dlist* device_list = get_device_list();
     device_t* d;
 
+    int released = 0;
     sbi_list_for_each_entry(d, device_list, entry)
     {
         if (atomic_read(&d->num_waiting) != 0) {
             sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
             release_device(d->holder);
+            released = 1;
             flush_tlb();
         }
     }
+    if (released)
+        ipi_send_ebi_update_pmp(-1);
     release_device_list();
-
-    ipi_send_ebi_update_pmp(-1);
 }
 
 paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
