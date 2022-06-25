@@ -1,15 +1,7 @@
 #include <enclave/eid.h>
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/partition_pool.h>
-
-paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
-{
-
-	if (eid == HOST_EID) {
-		panic("Error: Not supporting alloction for host OS\n");
-	}
-    return 0;
-}
+#include <sbi/ebi/enclave.h>
 
 int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 {
