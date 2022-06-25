@@ -131,6 +131,12 @@ u64 get_current_eid(void)
 	return get_eid_by_hartid(hartid);
 }
 
+u64 get_enclave_satp(u64 eid)
+{
+	enclave_context_t *context = get_context_by_eid(eid);	
+	return context->satp;
+}
+
 u8 get_enclave_status(u64 eid)
 {
 	u8 status;
