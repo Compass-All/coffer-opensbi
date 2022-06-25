@@ -114,57 +114,6 @@ static void finish_message_channel(
 	reset_channel(channel);
 }
 
-// tmp
-static pte_t* get_pte(pte_t* root, uintptr_t va)
-{
-#define MASK_OFFSET 0xfff
-#define MASK_L0 0x1ff000
-#define MASK_L1 0x3fe00000
-#define MASK_L2 0x7fc0000000
-    uintptr_t layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
-        (va & MASK_L0) >> 12 };
-    pte_t* tmp_entry;
-	// show(layer_offset[0]);
-	// show(layer_offset[1]);
-	// show(layer_offset[2]);
-    int i;
-    for (i = 0; i < 3; ++i) {
-        tmp_entry = &root[layer_offset[i]];
-		// show(i);
-		// show(tmp_entry);
-		// if (tmp_entry) {
-		// 	show(tmp_entry->v);
-		// 	show(tmp_entry->r);
-		// 	show(tmp_entry->w);
-		// 	show(tmp_entry->x);
-		// 	show(tmp_entry->u);
-		// 	show(tmp_entry->g);
-		// 	show(tmp_entry->a);
-		// 	show(tmp_entry->d);
-		// 	show(tmp_entry->ppn);
-		// }
-		if (!tmp_entry || !tmp_entry->v) {
-            return NULL;
-        }
-        if ((tmp_entry->r | tmp_entry->w | tmp_entry->x)) {
-            return tmp_entry;
-        }
-        root = (pte_t*)((uintptr_t)tmp_entry->ppn << PAGE_SHIFT);
-    }
-    return NULL;
-}
-
-// tmp
-// static 
-paddr_t get_pa(pte_t *table_root, vaddr_t va)
-{
-	sv39_vaddr_t vaddr = va_to_sv39(va);
-	pte_t* pte = get_pte(table_root, va);
-	if (!pte)
-		return 0;
-	return (pte->ppn << PAGE_SHIFT) + vaddr.offset;
-}
-
 static int check_privilege_mode()
 {
 	u64 mstatus = csr_read(CSR_MSTATUS);

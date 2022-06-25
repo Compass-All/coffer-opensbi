@@ -2,15 +2,11 @@
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ipi.h>
-#include <sbi/riscv_asm.h>
-#include <util/gnu_attribute.h>
 #include <sbi/ebi/pmp.h>
+#include <sbi/riscv_asm.h>
 #include <sbi/sbi_timer.h>
-
-static inline void flush_tlb()
-{
-	asm volatile("sfence.vma");
-}
+#include <util/gnu_attribute.h>
+#include <memory/page_table.h>
 
 #define EBI_DEFINE_IPI_EVENT(event_name)                              \
     static uint32_t ipi_ebi_##event_name##_event = SBI_IPI_EVENT_MAX; \

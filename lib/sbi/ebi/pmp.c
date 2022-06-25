@@ -86,7 +86,7 @@ void pmp_switch(u64 eid)
         PMP_SET_IDX(3, -1, PMP_ENABLE, TOR);
     } else {
         // sbi_debug("Grant #%lu\n", eid);
-        partition_update_permission(eid);
+        region_update_permission(eid);
     }
     // pmp_dump();
 #endif

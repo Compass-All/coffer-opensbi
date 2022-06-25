@@ -436,7 +436,6 @@ static boot_info_t create_enclave()
 
 	show(eid);
 
-	enclave_memory_init(eid);
 	enclave_pa_start = alloc_partitions_for_enclave(eid, 1);
 	// show(enclave_pa_start);
 
@@ -547,6 +546,7 @@ static void halt_enclave(u64 eid)
 static void exit_enclave(u64 eid)
 {
 	// free and clear enclave partitions
+	enclave_memory_clear(eid);
 	clear_device(eid);
 
 	set_enclave_status(eid, ENCLAVE_FREE);
