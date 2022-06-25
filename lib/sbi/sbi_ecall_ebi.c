@@ -13,6 +13,7 @@
 #include <sbi/ebi/message_channel.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/ipi.h>
+#include <sbi/ebi/memngr.h>
 
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,

@@ -48,7 +48,7 @@ static void update_partition_ownership(usize begin, usize end, u64 owner)
 {
     usize i;
     if (owner == -1) {
-        sbi_memset(enclave_partition_pool + begin, -1, PARTITION_SIZE * (end - begin));
+        sbi_memset((void *)(enclave_partition_pool + begin), -1, PARTITION_SIZE * (end - begin));
     } else {
         for (i = begin; i < end; ++i) {
             enclave_partition_pool[i] = owner;
@@ -62,7 +62,7 @@ void enclave_memory_clear(u64 eid)
     usize idx;
 	for (i = 0; i < NUM_REGIONS; i++) {
 		if (mem_regions[eid].size[i]) {
-			sbi_memset(mem_regions[eid].pa[i], 0, mem_regions[eid].size[i]);
+			sbi_memset((void *)mem_regions[eid].pa[i], 0, mem_regions[eid].size[i]);
             idx = (mem_regions[eid].pa[i] - base) >> PARTITION_SHIFT;
             update_partition_ownership(idx, idx + (mem_regions[eid].size[i] >> PARTITION_SHIFT), -1);
 		}

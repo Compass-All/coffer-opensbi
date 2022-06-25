@@ -2,6 +2,7 @@
 #include <memory/memory.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/memory_util.h>
 #include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/pmp.h>
