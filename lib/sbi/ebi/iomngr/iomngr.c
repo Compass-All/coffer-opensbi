@@ -1,6 +1,5 @@
 #include <enclave/eid.h>
 #include <memory/memory.h>
-#include <memory/page_table.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/iomngr.h>
@@ -221,8 +220,6 @@ void timer_schedule(struct sbi_trap_regs* regs)
         ipi_send_ebi_update_pmp(-1);
     release_device_list();
 }
-
-paddr_t get_pa(pte_t* root, vaddr_t va); // FIXME temporary version
 
 static void* get_pt_root(void)
 {
