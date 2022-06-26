@@ -1,12 +1,14 @@
+#include <enclave/eid.h>
+#include <memory/page_table.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ipi.h>
+#include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/sbi_timer.h>
 #include <util/gnu_attribute.h>
-#include <memory/page_table.h>
 
 #define EBI_DEFINE_IPI_EVENT(event_name)                              \
     static uint32_t ipi_ebi_##event_name##_event = SBI_IPI_EVENT_MAX; \
@@ -32,17 +34,11 @@ EBI_DEFINE_IPI_EVENT(postboot_init)
 	asm volatile("sfence.vma");
 }
 
-EBI_DEFINE_IPI_EVENT(halt)
+EBI_DEFINE_IPI_EVENT(wait_for_compaction)
 {
-    __unused uint64_t hartid = current_hartid();
-    sbi_debug("Hart #%lu received ipi_ebi_halt\n", hartid);
-    ebi_sm_halt(regs);
-}
-
-EBI_DEFINE_IPI_EVENT(resume)
-{
-    sbi_debug("Hart #%u received ipi_ebi_resume\n", current_hartid());
-    ebi_sm_resume(regs);
+    if (get_current_eid() != HOST_EID) {
+        wait_for_compaction();
+    }
 }
 
 EBI_DEFINE_IPI_EVENT(update_pmp)
@@ -53,13 +49,11 @@ EBI_DEFINE_IPI_EVENT(update_pmp)
 }
 
 EBI_DEFINE_IPI_FUNC(postboot_init)
-EBI_DEFINE_IPI_FUNC(halt)
-EBI_DEFINE_IPI_FUNC(resume)
+EBI_DEFINE_IPI_FUNC(wait_for_compaction)
 EBI_DEFINE_IPI_FUNC(update_pmp)
 
 EBI_DEFINE_IPI_OPS("IPI_EBI_POSTBOOT_INIT", postboot_init)
-EBI_DEFINE_IPI_OPS("IPI_EBI_HALT", halt)
-EBI_DEFINE_IPI_OPS("IPI_EBI_RESUME", resume)
+EBI_DEFINE_IPI_OPS("IPI_EBI_WAIT_FOR_COMPACTION", wait_for_compaction);
 EBI_DEFINE_IPI_OPS("IPI_EBI_UPDATE_PMP", update_pmp)
 
 int init_ipi(void)
@@ -74,8 +68,7 @@ int init_ipi(void)
     } while (0)
 
     EBI_CREATE_IPI_EVENT(rc, postboot_init);
-    EBI_CREATE_IPI_EVENT(rc, halt);
-    EBI_CREATE_IPI_EVENT(rc, resume);
+    EBI_CREATE_IPI_EVENT(rc, wait_for_compaction);
     EBI_CREATE_IPI_EVENT(rc, update_pmp);
 
     sbi_debug("send postboot_init\n");
