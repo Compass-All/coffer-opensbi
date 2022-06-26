@@ -84,7 +84,7 @@ static usize alloc_n_partitions(usize n)
                 len = i - head;
                 if (max_len < len) {
                     max_len = len;
-                    ret_idx = i;
+                    ret_idx = head;
                 }
             }
         } else {
@@ -98,13 +98,20 @@ static usize alloc_n_partitions(usize n)
         len = i - head;
         if (max_len < len) {
             max_len = len;
-            ret_idx = i;
+            ret_idx = head;
         }
     }
+
+    show(ret_idx);
+    show(max_len);
+    show(n);
 
     if (ret_idx != -1) {
         ret_idx += (max_len - n) >> 1;
     }
+
+    show(ret_idx);
+
     return ret_idx;
 }
 
@@ -186,7 +193,7 @@ static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
 static inline bool not_in_linear_map(vaddr_t va)
 {
 #define EMOD_MANAGER_LINEAR_START	0x140000000UL
-#define EMOD_MANAGER_LINEAR_SIZE	0x40000000UL
+#define EMOD_MANAGER_LINEAR_SIZE	0x240000000UL
 #define EMOD_MANAGER_LINEAR_OFFSET	0xffffffc000000000UL
     vaddr_t linear_start = EMOD_MANAGER_LINEAR_OFFSET + EMOD_MANAGER_LINEAR_START;
     vaddr_t linear_end = linear_start + EMOD_MANAGER_LINEAR_SIZE;
@@ -256,6 +263,8 @@ static void update_page_table(
 		vaddr.vpn2 = 0;
 		vaddr.extension = 0;
 	}
+
+    flush_tlb();
 }
 /** @brief migrate a memory region of an enclave
  * 
@@ -412,6 +421,8 @@ retry:
     // New region (or new enclave)
     if (mem_regions[eid].cnt < NUM_REGIONS) {
         ret_idx = alloc_n_partitions(number_of_partitions);
+        show(number_of_partitions);
+        show(ret_idx);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
             mem_regions[eid].pa[mem_regions[eid].cnt] = IDX_TO_PA(ret_idx);
