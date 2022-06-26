@@ -24,4 +24,5 @@ int ebi_sm_resume(struct sbi_trap_regs* regs);
 
 u8 get_enclave_status(u64 eid);
 u64 get_enclave_satp(u64 eid);
+void set_enclave_satp(u64 eid, u64 satp_value);
 u64 get_current_eid(void);

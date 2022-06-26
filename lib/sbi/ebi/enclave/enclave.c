@@ -120,6 +120,22 @@ void init_enclave_desc()
 	}
 }
 
+static enclave_context_t *get_context_by_eid(u64 eid)
+{
+	if (eid == HOST_EID) {
+		// sbi_debug("host os context\n");
+		u32 hart_id = current_hartid();
+ 		// show(hart_id);
+		return &host_ctx[hart_id];
+	} else {
+		if (eid > NUM_ENCLAVE)
+			panic("Invalid eid\n");
+		// sbi_debug("enclave 0x%lx context\n", eid);
+		// show(eid);
+		return &enclave_ctx[eid];
+	}
+}
+
 static u64 get_eid_by_hartid(u32 hartid)
 {
 	return hartid_to_eid[hartid];
@@ -135,6 +151,12 @@ u64 get_enclave_satp(u64 eid)
 {
 	enclave_context_t *context = get_context_by_eid(eid);	
 	return context->satp;
+}
+
+void set_enclave_satp(u64 eid, u64 satp_value)
+{
+	enclave_context_t *context = get_context_by_eid(eid);	
+	context->satp = satp_value;
 }
 
 u8 get_enclave_status(u64 eid)
@@ -278,22 +300,6 @@ static usize load_smode_payload(paddr_t dest_paddr)
 	);
 
 	return emod_manager_size;
-}
-
-static enclave_context_t *get_context_by_eid(u64 eid)
-{
-	if (eid == HOST_EID) {
-		// sbi_debug("host os context\n");
-		u32 hart_id = current_hartid();
- 		// show(hart_id);
-		return &host_ctx[hart_id];
-	} else {
-		if (eid > NUM_ENCLAVE)
-			panic("Invalid eid\n");
-		// sbi_debug("enclave 0x%lx context\n", eid);
-		// show(eid);
-		return &enclave_ctx[eid];
-	}
 }
 
 static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
