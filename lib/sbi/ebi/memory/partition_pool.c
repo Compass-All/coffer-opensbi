@@ -8,6 +8,7 @@
 #include <sbi/riscv_locks.h>
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_system.h>
+#include <sbi/sbi_types.h>
 
 typedef struct {
 	paddr_t pa[NUM_REGIONS];
@@ -47,13 +48,8 @@ void release_partition_pool(void)
 static void update_partition_ownership(usize begin, usize end, u64 owner)
 {
     usize i;
-    if (owner == -1) {
-        sbi_memset((void *)(enclave_partition_pool + begin), -1, PARTITION_SIZE * (end - begin));
-    } else {
-        for (i = begin; i < end; ++i) {
-            enclave_partition_pool[i] = owner;
-        }
-    }
+    for (i = begin; i < end; ++i)
+        enclave_partition_pool[i] = owner;
 }
 
 void enclave_memory_clear(u64 eid)
@@ -140,9 +136,153 @@ static usize expand_region(u64 eid, usize region_idx, usize n)
     return ret_idx;
 }
 
+// return: page table addr
+static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
+{
+    /** if the owner enclave is on-core,
+        its context will not be in the context array
+        since it is not suspended.
+        In this case, read from csr_satp directly.
+    */
+
+    u64 satp_value;
+    u64 on_core_eid = get_current_eid();
+    if (on_core_eid == eid)
+        satp_value = csr_read(CSR_SATP);
+    else
+        satp_value = get_enclave_satp(eid);
+    csr_satp_t satp = *(csr_satp_t *)&satp_value;
+
+    paddr_t pt_root_addr = satp.ppn << PAGE_SHIFT;
+    if (pt_root_addr >= src_pa && pt_root_addr < src_pa + size)
+        pt_root_addr += (pa_diff >> PAGE_SHIFT);
+    else
+        return pt_root_addr;
+
+    satp.ppn = pt_root_addr >> PAGE_SHIFT;
+    satp_value = *(u64 *)&satp;
+
+    if (on_core_eid == eid)
+        csr_write(CSR_SATP, satp_value);
+    else
+        set_enclave_satp(eid, satp_value);
+
+    return pt_root_addr;
+}
+
+static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
+{
+    paddr_t pa = pte->ppn << PAGE_SHIFT;
+
+    if (pa >= src_pa && pa < src_pa + size) {
+        sbi_debug("updating pte: 0x%lx to 0x%lx\n", src_pa, src_pa + pa_diff);
+        pte->ppn += (pa_diff >> PAGE_SHIFT);
+    }
+}
+
+static inline bool not_in_linear_map(vaddr_t va)
+{
+#define EMOD_MANAGER_LINEAR_START	0x140000000UL
+#define EMOD_MANAGER_LINEAR_SIZE	0x40000000UL
+#define EMOD_MANAGER_LINEAR_OFFSET	0xffffffc000000000UL
+    vaddr_t linear_start = EMOD_MANAGER_LINEAR_OFFSET + EMOD_MANAGER_LINEAR_START;
+    vaddr_t linear_end = linear_start + EMOD_MANAGER_LINEAR_SIZE;
+
+    if (va >= linear_start && va < linear_end)
+        return false;
+    else
+        return true;
+}
+
+static void update_page_table(
+    u8      level,
+    paddr_t table_pa,
+    paddr_t src_pa,
+    usize   size,
+    usize   pa_diff
+)
+{
+	if (level > 2)
+		panic("invalid level\n");
+
+#define NUM_ENTRY_PER_TABLE	(PAGE_SIZE / sizeof(pte_t))
+	pte_t* root = (pte_t *)table_pa;
+	show(root);
+
+	static sv39_vaddr_t vaddr = {
+		.extension = 0,
+		.offset = 0,
+		.vpn0 = 0,
+		.vpn1 = 0,
+		.vpn2 = 0,
+	};
+
+	for (int i = 0; i < NUM_ENTRY_PER_TABLE; i++) {
+		pte_t *pte = &root[i];
+
+		if (!pte->v)
+			continue;
+
+		if (level == SV39_LEVEL_PAGE)
+			vaddr.vpn0 = i;
+		else if (level == SV39_LEVEL_MEGA)
+			vaddr.vpn1 = i;
+		else {
+			vaddr.vpn2 = i;
+			vaddr.extension = (vaddr.vpn2 >> 8) ?
+				(1UL << 25) - 1 :
+				0;
+		}
+
+		if (pte->r | pte->w | pte->x) { // leaf pte
+			vaddr_t va = sv39_to_va(vaddr);
+            if (likely(not_in_linear_map(va)))
+                update_pte(pte, src_pa, size, pa_diff);
+		} else {
+            update_pte(pte, src_pa, size, pa_diff);
+			paddr_t next_pa = pte->ppn << PAGE_SHIFT;
+			update_page_table(level + 1, next_pa, src_pa, size, pa_diff);
+		}
+	}
+
+	if (level == SV39_LEVEL_PAGE)
+		vaddr.vpn0 = 0;
+	else if (level == SV39_LEVEL_MEGA)
+		vaddr.vpn1 = 1;
+	else {
+		vaddr.vpn2 = 0;
+		vaddr.extension = 0;
+	}
+}
+/** @brief migrate a memory region of an enclave
+ * 
+ * Caller should ensure all partitions to be migrated belong to the same enclave
+ **/
 static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
 {
-    // TODO Implementation
+    /**
+     * 1. Copy and set owner
+     * 2. Update satp if necessary
+     * 3. Update page table
+     * 4. Clear source region
+     */
+
+    paddr_t src_pa = base + (src_idx << PARTITION_SHIFT);
+    paddr_t dst_pa = base + (dst_idx << PARTITION_SHIFT);
+    usize size = n << PARTITION_SHIFT;
+    usize pa_diff = dst_pa - src_pa;
+    show(src_pa); show(src_idx);
+    show(dst_pa); show(dst_idx);
+    show(pa_diff);
+
+    sbi_memcpy((void *)dst_pa, (void *)src_pa, size);
+    update_partition_ownership(dst_idx, dst_idx + n, eid);
+
+    paddr_t pt_root_addr = update_satp(eid, src_pa, size, pa_diff);
+    update_page_table(0, pt_root_addr, src_pa, size, pa_diff);
+
+    sbi_memset((void *)src_pa, 0, size);
+    update_partition_ownership(src_idx, src_idx + n, -1);
 }
 
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
