@@ -56,7 +56,7 @@ int copy_from_user(
             --size;
         }
         if (_.cause) {
-            sbi_error("Copy failed at 0x%lx\n", maddr);
+            sbi_error("Copy failed at 0x%lx, cause = 0x%lx\n", maddr, _.cause);
             return -1;
         }
     }
