@@ -34,11 +34,14 @@ void region_update_permission(u64 eid)
 	int i;
 	show(mem_regions[eid].cnt);
 	for (i = 0; i < mem_regions[eid].cnt; i++) {
+        show(i);
+        show(mem_regions[eid].pa[i]);
+        show(mem_regions[eid].size[i]);
 		pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
 	}
 }
 
-void get_partition_pool(void)
+void acquire_partition_pool(void)
 {
     spin_lock(&memory_pool_lock);
 }
@@ -59,6 +62,9 @@ void enclave_memory_clear(u64 eid)
 {
 	int i;
     usize idx;
+
+    acquire_partition_pool();
+
 	for (i = 0; i < NUM_REGIONS; i++) {
 		if (mem_regions[eid].size[i]) {
 			sbi_memset((void *)mem_regions[eid].pa[i], 0, mem_regions[eid].size[i]);
@@ -67,6 +73,8 @@ void enclave_memory_clear(u64 eid)
 		}
 	}
 	sbi_memset(&mem_regions[eid], 0, sizeof(region_t));
+
+    release_partition_pool();
 }
 
 static usize alloc_n_partitions(usize n)
@@ -165,7 +173,7 @@ static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
 
     paddr_t pt_root_addr = satp.ppn << PAGE_SHIFT;
     if (pt_root_addr >= src_pa && pt_root_addr < src_pa + size)
-        pt_root_addr += (pa_diff >> PAGE_SHIFT);
+        pt_root_addr += pa_diff;
     else
         return pt_root_addr;
 
@@ -177,17 +185,18 @@ static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
     else
         set_enclave_satp(eid, satp_value);
 
+    sbi_debug("new page table root addr: 0x%lx\n", pt_root_addr);
+    sbi_debug("satp updated: enclave %lu, new satp_value: 0x%lx\n",
+        eid, satp_value);
+
     return pt_root_addr;
 }
 
 static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
 {
     paddr_t pa = pte->ppn << PAGE_SHIFT;
-
-    if (pa >= src_pa && pa < src_pa + size) {
-        sbi_debug("updating pte: 0x%lx to 0x%lx\n", src_pa, src_pa + pa_diff);
+    if (pa >= src_pa && pa < src_pa + size)
         pte->ppn += (pa_diff >> PAGE_SHIFT);
-    }
 }
 
 static inline bool not_in_linear_map(vaddr_t va)
@@ -217,7 +226,6 @@ static void update_page_table(
 
 #define NUM_ENTRY_PER_TABLE	(PAGE_SIZE / sizeof(pte_t))
 	pte_t* root = (pte_t *)table_pa;
-	show(root);
 
 	static sv39_vaddr_t vaddr = {
 		.extension = 0,
@@ -258,7 +266,7 @@ static void update_page_table(
 	if (level == SV39_LEVEL_PAGE)
 		vaddr.vpn0 = 0;
 	else if (level == SV39_LEVEL_MEGA)
-		vaddr.vpn1 = 1;
+		vaddr.vpn1 = 0;
 	else {
 		vaddr.vpn2 = 0;
 		vaddr.extension = 0;
@@ -270,7 +278,7 @@ static void update_page_table(
  * 
  * Caller should ensure all partitions to be migrated belong to the same enclave
  **/
-static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
+void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
 {
     /**
      * 1. Copy and set owner
@@ -297,6 +305,7 @@ static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
     update_partition_ownership(src_idx, src_idx + n, -1);
 }
 
+// mem_region update
 static void partition_swap(usize x, usize y)
 {
     usize tmp = -1;
@@ -388,6 +397,10 @@ void wait_for_compaction(void)
 {
     while (spin_lock_check(&compaction_lock))
         ;
+    
+    // todo: update permission here
+    u64 eid = get_current_eid();
+    region_update_permission(eid);
 }
 
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
@@ -400,7 +413,7 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
         panic("Error: Not supporting alloction for host OS\n");
     }
 
-    get_partition_pool();
+    acquire_partition_pool();
 retry:
     // Expand current region
     for (i = 0; i < mem_regions[eid].cnt; i++) {
@@ -434,12 +447,27 @@ retry:
 
     // Migrate smallest region
     if (mem_regions[eid].cnt > 0) {
-        ret_idx = alloc_n_partitions((mem_regions[eid].size[min_idx] >> PARTITION_SHIFT) + number_of_partitions);
+        ret_idx = alloc_n_partitions(
+            (mem_regions[eid].size[min_idx] >> PARTITION_SHIFT)
+            + number_of_partitions
+        );
         if (ret_idx != -1) {
-            region_migration(eid, PA_TO_IDX(mem_regions[eid].pa[min_idx]), ret_idx, number_of_partitions);
+            region_migration(
+                eid,
+                PA_TO_IDX(mem_regions[eid].pa[min_idx]),
+                ret_idx,
+                mem_regions[eid].size[min_idx]
+            );
+
             mem_regions[eid].pa[min_idx] = ret_idx;
+            ret_idx += mem_regions[eid].size[min_idx];
             mem_regions[eid].size[min_idx] += number_of_partitions;
-            ret_idx += number_of_partitions;
+
+            show(min_idx);
+            show(ret_idx);
+            show(mem_regions[eid].pa[min_idx]);
+            show(mem_regions[eid].size[min_idx]);
+
             goto alloc_return;
         }
     }
