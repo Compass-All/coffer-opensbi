@@ -71,6 +71,7 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_ADDR_RECORD:
+    // todo: implement this!
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
