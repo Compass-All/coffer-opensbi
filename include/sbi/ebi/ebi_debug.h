@@ -6,7 +6,10 @@
 #include <util/gnu_attribute.h>
 #include <sbi/riscv_asm.h>
 
-// #define EBI_DEBUG
+#ifdef __SBI_DEBUG__
+#define EBI_DEBUG
+#endif
+
 #define EBI_EVAL
 
 #ifdef EBI_DEBUG
