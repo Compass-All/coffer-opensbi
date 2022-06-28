@@ -208,6 +208,13 @@ ifeq (y, $(DEBUG))
 GENFLAGS	+=	-D__SBI_DEBUG__
 endif
 
+ifeq ($(TARGET_PLATFORM), qemu)
+GENFLAGS += -D__QEMU__
+else ifeq ($(TARGET_PLATFORM), unmatched)
+GENFLAGS += -D__UNMATCHED__
+endif
+
+
 CFLAGS		=	-g -Wall -Werror -ffreestanding -nostdlib -fno-strict-aliasing -O2
 CFLAGS		+=	-fno-omit-frame-pointer -fno-optimize-sibling-calls
 CFLAGS		+=	-mno-save-restore -mstrict-align

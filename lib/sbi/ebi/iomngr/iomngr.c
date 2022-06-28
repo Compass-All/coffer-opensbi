@@ -125,12 +125,12 @@ static int device_register(device_t* device)
 static device_t* find_matching_device(paddr_t pa)
 {
     device_t *d, *ret = NULL;
-    // sbi_debug("addr: %lx\n", pa);
+    sbi_debug("addr: %lx\n", pa);
 
     spin_lock(&device_lock);
     sbi_list_for_each_entry(d, &device_list, entry)
     {
-        // sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
+        sbi_debug("[%lu] d->pa_start: %lx, d->size: %lx\n", d->id, d->pa_start, d->size);
         if (pa >= d->pa_start && pa < d->pa_start + d->size) {
             ret = d;
             break;
@@ -173,6 +173,23 @@ device_t uart = {
     .pa_start = 0x10011000,
     .size = 0x1000,
 };
+
+device_t timer = {
+#ifdef __QEMU__
+    .pa_start = 0x101000UL,
+    .size = 0x1000,
+#elif defined __UNMATCHED__
+    .pa_start = 0x200B000UL,
+    .size = 0x1000,
+#else
+#error "unknown platform"
+#endif
+};
+
+#define NUM_DEV 3
+static device_t *dev_list[NUM_DEV] = {
+    &test, &uart, &timer
+};
 //////       //////
 
 int init_device(void)
@@ -188,14 +205,10 @@ int init_device(void)
     sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
 
-    rc = device_register(&test);
-    if (rc) {
-        return rc;
-    }
-
-    rc = device_register(&uart);
-    if (rc) {
-        return rc;
+    for (int i = 0; i < NUM_DEV; i++) {
+        rc = device_register(dev_list[i]);
+        if (rc)
+            return rc;
     }
 
     SPIN_LOCK_INIT(&device_lock);
@@ -238,6 +251,7 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     pa = get_pa(get_pt_root(), va);
     sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
     device = find_matching_device(pa);
+    show(device);
     if (device) {
         sbi_DEBUG("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
         hold_device(eid, device);
