@@ -3,9 +3,12 @@
 #include <types.h>
 #include <memory/memory.h>
 #include <sbi/sbi_trap.h>
+#include <util/gnu_attribute.h>
 
 void enclave_memory_clear(u64 eid);
 void region_update_permission(u64 eid);
 void wait_for_compaction(void);
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions);
 int init_partition_pool(void);
+
+__unused void dump_partition_ownership();

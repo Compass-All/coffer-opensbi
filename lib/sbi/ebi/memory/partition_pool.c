@@ -488,6 +488,7 @@ retry:
 
 alloc_return:
     flush_tlb();
+    dump_partition_ownership(); // debugging
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
 }
@@ -500,4 +501,27 @@ int init_partition_pool(void)
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
     return 0;
+}
+
+__unused void dump_partition_ownership()
+{
+    int i;
+    static const u32 entry_per_line = 8;
+    sbi_printf("\n ##### dump partition ownership begin ### ");
+
+    for (i = 0; i < NUM_PARTITIONS; i++) {
+        if (i % entry_per_line == 0)
+            sbi_printf("\n0x%lx:\t", IDX_TO_PA(i));
+        sbi_printf("(%03d): ", i);
+
+        u64 owner = enclave_partition_pool[i];
+        if (owner == -1)
+            sbi_printf("*");
+        else
+            sbi_printf("\033[1;41m%lu\033[0m", owner);
+
+        sbi_printf("\t");
+    }
+    sbi_printf("\n");
+    sbi_printf("##### dump partition ownership end   ### \n\n");
 }
