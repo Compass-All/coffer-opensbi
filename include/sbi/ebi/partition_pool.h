@@ -12,3 +12,4 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions);
 int init_partition_pool(void);
 
 __unused void dump_partition_ownership();
+__unused void dump_region();
