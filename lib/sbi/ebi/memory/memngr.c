@@ -2,6 +2,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/ebi_debug.h>
 
 int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 {
@@ -18,5 +19,11 @@ int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 	);
     region_update_permission(current_eid);
 
+	return 0;
+}
+
+int ebi_addr_record_handler(struct sbi_trap_regs *regs)
+{
+	addr_record(regs->a0, regs->a1);
 	return 0;
 }

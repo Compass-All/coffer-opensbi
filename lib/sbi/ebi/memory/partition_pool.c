@@ -23,9 +23,12 @@ static spinlock_t memory_pool_lock, compaction_lock;
 static const paddr_t base = 0x140000000UL; // TODO tmp
 
 // #define NUM_PARTITIONS 210
-#define NUM_PARTITIONS 48 
+#define NUM_PARTITIONS 128
 
 static u64 enclave_partition_pool[NUM_PARTITIONS];
+
+static paddr_t emod_manager_start_pa_ptr_table[NUM_ENCLAVE + 1];
+static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 
 #define IDX_TO_PA(idx) ((paddr_t)(base + ((idx) << PARTITION_SHIFT)))
 #define PA_TO_IDX(pa) ((usize)((pa) - base) >> PARTITION_SHIFT)
@@ -165,6 +168,11 @@ static usize expand_region(u64 eid, usize region_idx, usize n)
     return ret_idx;
 }
 
+static inline bool is_in_range(paddr_t pa, paddr_t src_pa, usize size)
+{
+    return (pa >= src_pa && pa < src_pa + size);
+}
+
 // return: page table addr
 static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
 {
@@ -183,7 +191,7 @@ static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
     csr_satp_t satp = *(csr_satp_t *)&satp_value;
 
     paddr_t pt_root_addr = satp.ppn << PAGE_SHIFT;
-    if (pt_root_addr >= src_pa && pt_root_addr < src_pa + size)
+    if (is_in_range(pt_root_addr, src_pa, size))
         pt_root_addr += pa_diff;
     else
         return pt_root_addr;
@@ -203,10 +211,35 @@ static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
     return pt_root_addr;
 }
 
+static void update_addr_record(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
+{
+    paddr_t emod_manager_start_pa_ptr = emod_manager_start_pa_ptr_table[eid];
+    paddr_t umode_pool_pa_aligned_ptr = umode_pool_pa_aligned_ptr_table[eid];
+    volatile paddr_t emod_manager_start_pa = 
+        *(volatile paddr_t *)emod_manager_start_pa_ptr;
+    volatile paddr_t umode_pool_pa_aligned = 
+        *(volatile paddr_t *)umode_pool_pa_aligned_ptr;
+
+    if (is_in_range(emod_manager_start_pa_ptr, src_pa, size)) {
+        emod_manager_start_pa_ptr_table[eid] += pa_diff;
+        emod_manager_start_pa_ptr += pa_diff;
+    }
+    if (is_in_range(umode_pool_pa_aligned_ptr, src_pa, size)) {
+        umode_pool_pa_aligned_ptr_table[eid] += pa_diff;
+        umode_pool_pa_aligned_ptr += pa_diff;
+    }
+    if (is_in_range(emod_manager_start_pa, src_pa, size)) {
+        *(volatile u8 *)emod_manager_start_pa_ptr += pa_diff;
+    }
+    if (is_in_range(umode_pool_pa_aligned, src_pa, size)) {
+        *(volatile u8 *)umode_pool_pa_aligned_ptr += pa_diff;
+    }
+}
+
 static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
 {
     paddr_t pa = pte->ppn << PAGE_SHIFT;
-    if (pa >= src_pa && pa < src_pa + size)
+    if (is_in_range(pa, src_pa, size))
         pte->ppn += (pa_diff >> PAGE_SHIFT);
 }
 
@@ -311,6 +344,7 @@ static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
     update_partition_ownership(dst_idx, dst_idx + n, eid);
 
     paddr_t pt_root_addr = update_satp(eid, src_pa, size, pa_diff);
+    update_addr_record(eid, src_pa, size, pa_diff);
     update_page_table(0, pt_root_addr, src_pa, size, pa_diff);
 
     sbi_memset((void *)src_pa, 0, size);
@@ -392,7 +426,6 @@ static void memory_compaction(void)
             continue;
         }
         for (j = i + 1; j < NUM_PARTITIONS; j++) {
-            sbi_debug("j = %lu\n", j);
             if (enclave_partition_pool[j] != owner_eid) {
                 break;
             }
@@ -514,6 +547,19 @@ alloc_return:
     dump_partition_ownership(); // debugging
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
+}
+
+void addr_record(
+    paddr_t emod_manager_start_pa_ptr,
+    paddr_t umode_pool_pa_aligned_ptr
+)
+{
+    u64 eid = get_current_eid();
+    emod_manager_start_pa_ptr_table[eid] =
+        emod_manager_start_pa_ptr;
+    umode_pool_pa_aligned_ptr_table[eid] =
+        umode_pool_pa_aligned_ptr;
+    return;
 }
 
 int init_partition_pool(void)
