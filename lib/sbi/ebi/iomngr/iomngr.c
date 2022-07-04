@@ -13,6 +13,7 @@
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_timer.h>
+#include <stdbool.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
 
@@ -21,12 +22,12 @@ typedef struct {
 
     paddr_t pa_start;
     size_t size;
+    bool sharable;
 
     volatile u64 holder;
     atomic_t num_waiting;
 
     struct sbi_dlist entry;
-    // struct sbi_dlist waiting_list;
 
     tklock_t lock;
 } device_t;
@@ -39,15 +40,16 @@ static device_t* enc_holding_device[NUM_ENCLAVE + 1];
 
 #ifdef EBI_EVAL
 u64 tick_start[NUM_ENCLAVE], tick_end[NUM_ENCLAVE];
-u64 wait_time[NUM_ENCLAVE];
+u64 wait_time[NUM_ENCLAVE], wait_cnt[NUM_ENCLAVE];
 
-#define tick(eid)                           \
-    do {                                    \
+#define tick(eid)                         \
+    do {                                  \
         tick_start[eid] = csr_read(time); \
+        wait_cnt[eid]++;                  \
     } while (0)
 #define tock(eid)                                          \
     do {                                                   \
-        tick_end[eid] = csr_read(time);                  \
+        tick_end[eid] = csr_read(time);                    \
         wait_time[eid] += tick_end[eid] - tick_start[eid]; \
     } while (0)
 #else
@@ -164,31 +166,41 @@ void device_update_permission(u64 eid)
 }
 
 ////// DEBUG //////
-device_t test = {
-    .pa_start = 0x140000000,
-    .size = 0x200000,
-};
+// device_t test = {
+//     .pa_start = 0x140000000,
+//     .size = 0x200000,
+//     .sharable = false,
+// };
 
 device_t uart = {
+#if defined __QEMU__
+    .pa_start = 0x10000000,
+#elif defined __UNMATCHED__
     .pa_start = 0x10011000,
+#else
+#error "unknown platform"
+#endif
     .size = 0x1000,
+    .sharable = true,
 };
 
 device_t timer = {
-#ifdef __QEMU__
+#if defined __QEMU__
     .pa_start = 0x101000UL,
     .size = 0x1000,
 #elif defined __UNMATCHED__
     .pa_start = 0x200B000UL,
     .size = 0x1000,
+    .sharable = false,
 #else
 #error "unknown platform"
 #endif
 };
 
-#define NUM_DEV 3
+#define NUM_DEV 2
 static device_t *dev_list[NUM_DEV] = {
-    &test, &uart, &timer
+    // &test, 
+    &uart, &timer
 };
 //////       //////
 
@@ -223,6 +235,9 @@ void timer_schedule(struct sbi_trap_regs* regs)
     int released = 0;
     sbi_list_for_each_entry(d, device_list, entry)
     {
+        if (!d->sharable) {
+            continue;
+        }
         if (atomic_read(&d->num_waiting) != 0) {
             sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
             release_device(d->holder);

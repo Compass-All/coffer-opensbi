@@ -74,22 +74,25 @@ static atomic_t				num_initializing;				// number of initializing enclaves
 #ifdef EBI_EVAL
 u64 create_tick[NUM_ENCLAVE], enter_tick[NUM_ENCLAVE], exit_tick[NUM_ENCLAVE];
 
-extern u64 wait_time[];
+extern u64 wait_time[], wait_cnt[];
 
-#define reset(eid)                            \
-    do {                                     \
+#define reset(eid)                         \
+    do {                                   \
         create_tick[eid] = csr_read(time); \
-        wait_time[eid] = 0;                  \
+        wait_time[eid] = 0;                \
+        wait_cnt[eid] = 0;                 \
     } while (0)
-#define tick(eid)                           \
-    do {                                    \
+#define tick(eid)                         \
+    do {                                  \
         enter_tick[eid] = csr_read(time); \
     } while (0)
-#define tock(eid)                           \
-    do {                                    \
+#define tock(eid)                        \
+    do {                                 \
         exit_tick[eid] = csr_read(time); \
     } while (0)
-#define show_time(eid) sbi_printf("[EBI INFO] eid: %lu, create: %lu, enter: %lu, exit: %lu, wait: %lu\n", eid, create_tick[eid], enter_tick[eid], exit_tick[eid], wait_time[eid])
+#define show_time(eid) sbi_printf(                                                    \
+    "[EBI INFO] eid: %lu, create: %lu, enter: %lu, exit: %lu, wait: %lu, cnt: %lu\n", \
+    eid, create_tick[eid], enter_tick[eid], exit_tick[eid], wait_time[eid], wait_cnt[eid])
 #else
 #define reset(_)
 #define tick(_)
