@@ -80,7 +80,7 @@ void enclave_memory_clear(u64 eid)
 	}
 	sbi_memset(&mem_regions[eid], 0, sizeof(region_t));
 
-    dump_partition_ownership();
+    // dump_partition_ownership();
 
     release_partition_pool();
 }
@@ -544,7 +544,7 @@ retry:
 
 alloc_return:
     flush_tlb();
-    dump_partition_ownership(); // debugging
+    // dump_partition_ownership(); // debugging
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
 }
