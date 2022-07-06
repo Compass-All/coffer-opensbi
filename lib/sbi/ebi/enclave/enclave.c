@@ -91,8 +91,8 @@ extern u64 wait_time[], wait_cnt[];
         exit_tick[eid] = csr_read(time); \
     } while (0)
 #define show_time(eid) sbi_printf(                                                    \
-    "[EBI INFO] eid: %lu, create: %lu, enter: %lu, exit: %lu, wait: %lu, cnt: %lu\n", \
-    eid, create_tick[eid], enter_tick[eid], exit_tick[eid], wait_time[eid], wait_cnt[eid])
+    "[EBI INFO] eid: %lu, create: %lu, exec: %lu, wait: %lu, cnt: %lu\n", \
+    eid, create_tick[eid], exit_tick[eid] - enter_tick[eid], wait_time[eid], wait_cnt[eid])
 #else
 #define reset(_)
 #define tick(_)

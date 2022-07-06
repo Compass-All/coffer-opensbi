@@ -274,5 +274,6 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
         device_update_permission(eid);
         rc = 1;
     }
+    flush_tlb();
     return rc;
 }

@@ -262,7 +262,6 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     case CAUSE_FETCH_ACCESS:
     case CAUSE_LOAD_ACCESS:
     case CAUSE_STORE_ACCESS:
-    case CAUSE_STORE_PAGE_FAULT: // TODO might need to remoce this
         // If device matched for enclave, add to waiting list and suspend
         rc = match_device_for_enclave(mtval, regs);
         if (rc) {
