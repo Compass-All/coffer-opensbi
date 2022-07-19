@@ -655,6 +655,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	} else {
 		regs->a0 = short_message;
 	}
+	show(short_message);
 
 	return 0;
 }
@@ -679,6 +680,7 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	enclave_switch(HOST_EID, eid, regs);
 
 	regs->a0 = short_message;
+	show(short_message);
 
 	return 0;
 }
