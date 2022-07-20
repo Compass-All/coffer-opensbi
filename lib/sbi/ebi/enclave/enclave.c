@@ -162,7 +162,6 @@ void set_enclave_satp(u64 eid, u64 satp_value)
 	context->satp = satp_value;
 }
 
-u8 get_enclave_status(u64 eid)
 static u8 get_enclave_status(u64 eid)
 {
 	u8 status;
