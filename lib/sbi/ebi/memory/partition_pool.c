@@ -332,9 +332,6 @@ static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
      * 4. Clear source region
      */
 
-    sbi_printf("[%s] eid = %lu, src_idx = %lu, dst_idx = %lu, size = %lu\n",
-        __func__, eid, src_idx, dst_idx, n);
-
     paddr_t src_pa = base + (src_idx << PARTITION_SHIFT);
     paddr_t dst_pa = base + (dst_idx << PARTITION_SHIFT);
     usize size = n << PARTITION_SHIFT;
@@ -392,7 +389,10 @@ static void memory_compaction(void)
     u64 owner_eid;
     usize i, j;
 
-    sbi_printf("STOP THE WORLD!\n");
+    dump_partition_ownership();
+    u64 eid = get_current_eid();
+    sbi_printf("eid == %lu\n", eid);
+    sbi_printf("[%s] STOP THE WORLD!\n", __func__);
 
     // force the first partition to be used by some enclave
     if (enclave_partition_pool[0] == -1) {
@@ -446,6 +446,10 @@ static void memory_compaction(void)
     }
 
     sbi_debug("compaction done\n");
+
+    sbi_printf("[%s] RESUME THE WORLD!\n", __func__);
+    dump_partition_ownership();
+
     dump_region();
 }
 
@@ -585,7 +589,7 @@ int init_partition_pool(void)
 __unused void dump_partition_ownership()
 {
     int i;
-    static const u32 entry_per_line = 4;
+    static const u32 entry_per_line = 8;
     sbi_printf("\n ##### dump partition ownership begin ### ");
 
     for (i = 0; i < NUM_PARTITIONS; i++) {
