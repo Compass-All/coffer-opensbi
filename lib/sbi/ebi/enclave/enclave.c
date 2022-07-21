@@ -38,6 +38,8 @@ typedef struct {
 	// m mode csr
 	u64	mepc;
 	u64	mstatus;
+	u64 mie;
+	u64 mip;
 	u64 medeleg;
 	u64 mideleg;
 
@@ -47,6 +49,7 @@ typedef struct {
 	u64 satp;
 	u64 stvec;
 	u64 sie;
+	u64 sip;
 	u64 sscratch;
 
 	// general purpose registers
@@ -185,6 +188,15 @@ void wait_for_init_enclaves(void)
         ;
 }
 
+void dump_enclave_status()
+{
+	for (u64 i = 0; i < NUM_ENCLAVE; i++) {
+		u8 status = get_enclave_status(i);
+		if (status)
+			sbi_printf("%lu: %x\n", i, status);
+	}
+}
+
 static void set_enclave_status(u64 eid, u8 status)
 {
 	if (eid > NUM_ENCLAVE)
@@ -252,6 +264,9 @@ static enclave_context_t get_init_context(u64 mepc)
 		| MSTATUS_SIE
 		| MSTATUS_SUM;
 
+	u64 mie = 0x2aaUL;
+	u64 mip = 0UL;
+
 	u64 medeleg = 0; // all traps in m mode
 
 	// temporarily zero. need to be set for interrupt isolation
@@ -263,6 +278,8 @@ static enclave_context_t get_init_context(u64 mepc)
 
 	init_context.mepc		= mepc;
 	init_context.mstatus 	= mstatus;
+	init_context.mie 		= mie;
+	init_context.mip 		= mip;
 	init_context.medeleg	= medeleg;
 	init_context.mideleg	= mideleg;
 
@@ -271,6 +288,7 @@ static enclave_context_t get_init_context(u64 mepc)
 	init_context.satp		= 0UL;
 	init_context.stvec		= 0UL;
 	init_context.sie		= 0UL;
+	init_context.sip		= 0UL;
 	init_context.sscratch	= 0UL;
 
 	sbi_memset(
@@ -328,6 +346,8 @@ static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 
 	context->mepc		= regs->mepc;
 	context->mstatus	= regs->mstatus;
+	context->mie		= csr_read(CSR_MIE);
+	context->mip		= csr_read(CSR_MIP);
 	context->medeleg	= csr_read(CSR_MEDELEG);
 	context->mideleg	= csr_read(CSR_MIDELEG);
 
@@ -336,6 +356,7 @@ static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	context->satp		= csr_read(CSR_SATP);
 	context->stvec		= csr_read(CSR_STVEC);
 	context->sie		= csr_read(CSR_SIE);
+	context->sip		= csr_read(CSR_SIP);
 	context->sscratch	= csr_read(CSR_SSCRATCH);
 }
 
@@ -346,6 +367,8 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 
 	regs->mepc		= context->mepc;
 	regs->mstatus	= context->mstatus;
+	csr_write(CSR_MIE, 		context->mie);
+	csr_write(CSR_MIP, 		context->mip);
 	csr_write(CSR_MEDELEG, 	context->medeleg);
 	csr_write(CSR_MIDELEG, 	context->mideleg);
 
@@ -354,6 +377,7 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	csr_write(CSR_SATP, 	context->satp);
 	csr_write(CSR_STVEC, 	context->stvec);
 	csr_write(CSR_SIE, 		context->sie);
+	csr_write(CSR_SIP, 		context->sip);
 	csr_write(CSR_SSCRATCH, context->sscratch);
 }
 
@@ -367,6 +391,8 @@ __unused void dump_enclave_context(u64 eid)
 	sbi_debug("csr context:\n");
 	show(context->mepc);
 	show(context->mstatus);
+	show(context->mie);
+	show(context->mip);
 	show(context->medeleg);
 	show(context->mideleg);
 
@@ -375,8 +401,10 @@ __unused void dump_enclave_context(u64 eid)
 	show(context->satp);
 	show(context->stvec);
 	show(context->sie);
+	show(context->sip);
 	show(context->sscratch);
 
+	sbi_debug("------- END\n");
 // #ifdef EBI_DEBUG
 // 	sbi_printf("register dump:\n");
 // 	for (int i = 1; i < CTX_INDEX_MAX; i++) {
@@ -603,6 +631,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be entered from host!\n");
+	show(current_hartid());
 
 	load_info_t load_info = enter_enclave(
 		eid,

@@ -15,6 +15,9 @@
 #include <sbi/sbi_scratch.h>
 #include <sbi/sbi_timer.h>
 #include <sbi/ebi/iomngr.h>
+#include <sbi/ebi/ebi_debug.h>
+#include <sbi/ebi/enclave.h>
+#include <enclave/eid.h>
 
 static unsigned long time_delta_off;
 static u64 (*get_time_val)(const struct sbi_platform *plat);
@@ -81,6 +84,9 @@ void sbi_timer_set_delta_upper(ulong delta_upper)
 
 void sbi_timer_event_start(u64 next_event)
 {
+	if (get_current_eid() != HOST_EID) {
+		show(next_event);;
+	}
 	sbi_platform_timer_event_start(sbi_platform_thishart_ptr(), next_event);
 	csr_clear(CSR_MIP, MIP_STIP);
 	csr_set(CSR_MIE, MIP_MTIP);
@@ -92,7 +98,7 @@ void sbi_timer_process(struct sbi_trap_regs* regs)
 	static ulong lasttime = 0;
 	ulong now = csr_read(time);
 	if (now - lasttime >= interval) {
-    	timer_schedule(regs);
+    	io_schedule(regs);
 		lasttime = now;
 	}
 	csr_clear(CSR_MIE, MIP_MTIP);

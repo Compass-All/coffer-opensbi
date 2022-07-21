@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <message/short_message.h>
 
 typedef struct {
     u64 id;
@@ -213,10 +214,11 @@ int init_device(void)
     int rc = 0;
 
     u64* sifive_mtimecmp = (void*)0x02004000;
-    for (int i = 0; i < 4; i++) {
-        show(sifive_mtimecmp[i]);
-        sifive_mtimecmp[i] = 5000;
-    }
+    sifive_mtimecmp[0] = 5000;
+    // for (int i = 0; i < 4; i++) {
+    //     show(sifive_mtimecmp[i]);
+    //     sifive_mtimecmp[i] = 5000;
+    // }
 
     sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
@@ -231,7 +233,23 @@ int init_device(void)
     return rc;
 }
 
-void timer_schedule(struct sbi_trap_regs* regs)
+// // todo: move this function to a separate file
+// static void enclave_schedule(struct sbi_trap_regs* regs)
+// {
+//     if (get_current_eid() == HOST_EID)
+//         return;
+
+//     u64 smode = csr_read(CSR_MSTATUS);
+// 	smode = (smode & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
+//     sbi_printf("eid = %lu, smode = %lu\n", get_current_eid(), smode);
+//     if (smode)
+//         return;
+
+//     regs->a0 = TIMER_INTERRUPT;
+//     ebi_suspend_handler(regs);
+// }
+
+void io_schedule(struct sbi_trap_regs* regs)
 {
     struct sbi_dlist* device_list = get_device_list();
     device_t* d;
@@ -252,6 +270,8 @@ void timer_schedule(struct sbi_trap_regs* regs)
     if (released)
         ipi_send_ebi_update_pmp(-1);
     release_device_list();
+
+    // enclave_schedule(regs);
 }
 
 static void* get_pt_root(void)
