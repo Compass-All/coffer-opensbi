@@ -17,6 +17,7 @@
 #include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/partition_pool.h>
 #include <enclave/eid.h>
 
 static unsigned long time_delta_off;

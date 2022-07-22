@@ -71,7 +71,6 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_ADDR_RECORD:
-    // todo: implement this!
         sbi_debug("SBI_EXT_EBI_ADDR_RECORD\n");
         ret = ebi_addr_record_handler(regs);
         break;
@@ -91,12 +90,27 @@ static int sbi_ecall_ebi_handler(
         ret = ebi_stop_listen_handler(regs);
         break;
 
-    case SBI_EXT_EBI_GET_TIME:
+    case SBI_EXT_EBI_DEBUG_DUMP_STATUS:
+    	stop_other_harts();
+        dump_enclave_status();
+        resume_other_harts();
+        break;
+    
+    case SBI_EXT_EBI_DEBUG_DUMP_OWNERSHIP:
+    	stop_other_harts();
+        dump_partition_ownership();
+        resume_other_harts();
+        break;
+    
+    case SBI_EXT_EBI_DEBUG_DUMP_PMP:
+    	stop_other_harts();
+        pmp_dump();
+        resume_other_harts();
         break;
 
-    case 499: // deprecated
-        pmp_dump();
-        break;
+    // case 499: // deprecated
+    //     pmp_dump();
+    //     break;
 
 	default:
 		sbi_error("Unknown extension ID: %lu\n", funcid);

@@ -31,8 +31,8 @@ static u64 enclave_partition_pool[NUM_PARTITIONS];
 static paddr_t emod_manager_start_pa_ptr_table[NUM_ENCLAVE + 1];
 static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 
-#define IDX_TO_PA(idx) ((paddr_t)(base + ((idx) << PARTITION_SHIFT)))
-#define PA_TO_IDX(pa) ((usize)((pa) - base) >> PARTITION_SHIFT)
+#define IDX_TO_PA(idx) ((paddr_t)(base + ((usize)(idx) << PARTITION_SHIFT)))
+#define PA_TO_IDX(pa) ((usize)((paddr_t)(pa) - base) >> PARTITION_SHIFT)
 
 void region_update_permission(u64 eid)
 {
@@ -584,6 +584,17 @@ int init_partition_pool(void)
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
     return 0;
+}
+
+__unused void stop_other_harts()
+{
+    spin_lock(&compaction_lock);
+    ipi_send_ebi_wait_for_compaction(-1);
+}
+
+__unused void resume_other_harts()
+{
+    spin_unlock(&compaction_lock);
 }
 
 __unused void dump_partition_ownership()

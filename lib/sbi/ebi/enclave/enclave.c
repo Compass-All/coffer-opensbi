@@ -193,7 +193,12 @@ void dump_enclave_status()
 	for (u64 i = 0; i < NUM_ENCLAVE; i++) {
 		u8 status = get_enclave_status(i);
 		if (status)
-			sbi_printf("%lu: %x\n", i, status);
+			sbi_printf("%lu: %s\n", i, 
+				status == ENCLAVE_INIT ? "INIT" :
+				status == ENCLAVE_RUN  ? "RUNNING" :
+				status == ENCLAVE_IDLE ? "IDLE" :
+				"Unknown Status"
+			);
 	}
 }
 
