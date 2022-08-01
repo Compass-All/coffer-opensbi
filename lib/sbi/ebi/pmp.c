@@ -55,7 +55,7 @@ void pmp_enable(int idx, paddr_t addr, usize size)
 {
 #ifndef PMP_DISABLED_FOR_TEST
     // sbi_debug("Enable: [%d] addr=0x%lx, size=0x%lx\n", idx, addr, size);
-    PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, NA4);
+    PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, OFF);
     PMP_SET_IDX(2 * idx + 1, addr + size, PMP_ENABLE, TOR);
 #endif
 }
