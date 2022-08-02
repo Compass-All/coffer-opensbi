@@ -56,7 +56,7 @@ static inline region_t *get_region(usize idx)
 
 static void clear_region(usize idx)
 {
-	region_t *reg = &region_list[idx];
+	region_t *reg = get_region(idx);
 	if (!reg->valid)
 		panic("region invalid\n");
 	
@@ -115,6 +115,29 @@ static match_result_t match_region(usize eid, paddr_t pa)
 	return ret;
 }
 
+static void remove_region(usize eid, usize idx)
+{
+	enclave_region_t *enc_reg = &enclave_region[eid];
+
+	usize cur = enc_reg->head;
+	usize prev;
+	region_t *reg = get_region(cur);
+
+	while (reg->valid && cur != idx) {
+		prev = cur;
+		cur = reg->next;
+		reg = get_region(cur);
+	}
+
+	if (!reg->valid)
+		panic("Error: region not found in list");	
+	
+	region_t *prev_reg = get_region(prev);
+	prev_reg->next = reg->next;
+
+	clear_region(cur);
+}
+
 static void reset_head(usize eid, usize new_head)
 {
 	enclave_region_t *enc_reg = &enclave_region[eid];
@@ -141,10 +164,8 @@ static void reset_head(usize eid, usize new_head)
 	enc_reg->head = new_head;
 }
 
-void enclave_add_region(usize eid, paddr_t pa, usize size)
+static __enclave_add_region(usize eid, paddr_t pa, usize size)
 {
-	spin_lock(&region_lock);
-
 	enclave_region_t *enc_reg = &enclave_region[eid];
 	if (!enc_reg->cnt) {
 		enc_reg->head = insert_region(pa, size);
@@ -169,7 +190,6 @@ void enclave_add_region(usize eid, paddr_t pa, usize size)
 
 			if (start != -1UL) {
 				set_region(cur, start, reg->size + size);
-				spin_unlock(&region_lock);
 				return;
 			}
 
@@ -182,9 +202,13 @@ void enclave_add_region(usize eid, paddr_t pa, usize size)
 		reg->next = insert_region(pa, size);
 		enc_reg->cnt++;
 	}
+}
 
+void enclave_add_region(usize eid, paddr_t pa, usize size)
+{
+	spin_lock(&region_lock);
+	__enclave_add_region(eid, pa, size);
 	spin_unlock(&region_lock);
-	return;
 }
 
 int enclave_hit_region(usize eid, paddr_t pa)
@@ -197,6 +221,22 @@ int enclave_hit_region(usize eid, paddr_t pa)
 		return -1;
 	}
 	reset_head(eid, res.idx);
+
+	spin_unlock(&region_lock);
+}
+
+void enclave_migrate_region(usize eid, paddr_t src_pa, paddr_t dst_pa)
+{
+	spin_lock(&region_lock);
+
+	match_result_t res = match_region(eid, src_pa);
+	if (!res.ok)
+		panic("Error: migration info error\n");
+
+	region_t *src_reg = get_region(res.idx);
+
+	__enclave_add_region(eid, dst_pa, src_reg->size);
+	remove_region(eid, res.idx);
 
 	spin_unlock(&region_lock);
 }
