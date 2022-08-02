@@ -5,6 +5,11 @@
 #include <sbi/sbi_trap.h>
 #include <util/gnu_attribute.h>
 
+// #define POOL_SIZE   0x240000000UL
+#define POOL_SIZE   0x2000000UL
+#define NUM_PARTITIONS (POOL_SIZE / PARTITION_SIZE)
+
+usize get_pool_base();
 void enclave_memory_clear(u64 eid);
 void region_update_permission(u64 eid);
 void wait_for_compaction(void);

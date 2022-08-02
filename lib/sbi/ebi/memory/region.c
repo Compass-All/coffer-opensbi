@@ -1,0 +1,235 @@
+#include <sbi/ebi/region.h>
+#include <types.h>
+#include <sbi/ebi/partition_pool.h>
+#include <sbi/ebi/enclave.h>
+#include <sbi/riscv_locks.h>
+#include <sbi/ebi/ebi_debug.h>
+#include <enclave/eid.h>
+
+#define NUM_MAX_REGION	NUM_PARTITIONS
+#define PHYS_MEM_START	0x80000000UL
+#define PHYS_MEM_END	0x480000000UL
+
+/**
+ * Use an array of length NUM_MAX_REGION as a linked list
+ * accessed as array.
+*/
+
+typedef struct {
+	paddr_t pa;
+	usize 	size;
+	usize	next;
+
+	u8		valid;
+} region_t;
+
+typedef struct {
+	usize head;
+	usize cnt;
+} enclave_region_t;
+
+typedef struct {
+	usize idx;
+	u8	  ok;
+} match_result_t;
+
+static region_t region_list[NUM_MAX_REGION];
+static enclave_region_t enclave_region[NUM_ENCLAVE + 1];
+
+static spinlock_t region_lock;
+
+// must be used within locks
+static void set_region(usize idx, paddr_t pa, usize size)
+{
+	region_t *reg = &region_list[idx];
+	if (!reg->valid)
+		panic("cannot set invalid region\n");
+
+	reg->pa 	= pa;
+	reg->size	= size;
+}
+
+static inline region_t *get_region(usize idx)
+{
+	return &region_list[idx];
+}
+
+static void clear_region(usize idx)
+{
+	region_t *reg = &region_list[idx];
+	if (!reg->valid)
+		panic("region invalid\n");
+	
+	reg->pa = 0;
+	reg->size = 0;
+	reg->next = 0;
+	reg->valid = 0;
+}
+
+// return allocated index
+// must be used within locks
+static usize insert_region(paddr_t pa, usize size)
+{
+	usize i;
+
+	for (i = 0; i < NUM_MAX_REGION; i++) {
+		region_t *reg = get_region(i);
+		if (reg->size == 0) {
+			reg->pa 	= pa;
+			reg->size 	= size;
+			reg->next	= i;
+			reg->valid  = 1;
+
+			return i;
+		}
+	}
+
+	// should never reach here
+	panic("no free region\n");
+}
+
+static match_result_t match_region(usize eid, paddr_t pa)
+{
+	match_result_t ret = {
+		.ok = 0,
+		.idx = 0
+	};
+
+	enclave_region_t *enc_reg = &enclave_region[eid];
+
+	usize cur = enc_reg->head;
+	region_t *reg = get_region(cur);
+
+	while (reg->valid) {
+		if (pa >= reg->pa && pa < reg->pa + reg->size) {
+			ret.ok = 1;
+			ret.idx = cur;
+
+			return ret;
+		}
+
+		cur = reg->next;
+		reg = get_region(cur);
+	}
+
+	return ret;
+}
+
+static void reset_head(usize eid, usize new_head)
+{
+	enclave_region_t *enc_reg = &enclave_region[eid];
+
+	usize cur = enc_reg->head;
+	usize prev;
+	region_t *reg = get_region(cur);
+
+	if (cur == new_head)
+		return;
+
+	while (reg->valid && cur != new_head) {
+		prev = cur;
+		cur = reg->next;
+		reg = get_region(cur);
+	}
+
+	if (!reg->valid)
+		panic("Error: new head not found in list");
+
+	region_t *prev_reg = get_region(prev);
+	prev_reg->next = reg->next;
+	reg->next = enc_reg->head;
+	enc_reg->head = new_head;
+}
+
+void enclave_add_region(usize eid, paddr_t pa, usize size)
+{
+	spin_lock(&region_lock);
+
+	enclave_region_t *enc_reg = &enclave_region[eid];
+	if (!enc_reg->cnt) {
+		enc_reg->head = insert_region(pa, size);
+		enc_reg->cnt++;
+
+		sbi_debug("enclave %lu first region, index = %lu\n",
+			eid, enc_reg->head);
+		show(pa);
+		show(size);
+	} else {
+		usize cur = enc_reg->head;
+		usize prev;
+		region_t *reg = get_region(cur);
+
+		while (reg->valid) {
+			paddr_t start = -1UL;
+			if (pa == reg->pa + reg->size) { // right adjacent
+				start = reg->pa;
+			} else if (pa + size == reg->pa) { // left adjacent
+				start = pa;
+			}
+
+			if (start != -1UL) {
+				set_region(cur, start, reg->size + size);
+				spin_unlock(&region_lock);
+				return;
+			}
+
+			prev = cur;
+			cur = reg->next;
+			reg = get_region(cur);
+		}
+
+		reg = get_region(prev);
+		reg->next = insert_region(pa, size);
+		enc_reg->cnt++;
+	}
+
+	spin_unlock(&region_lock);
+	return;
+}
+
+int enclave_hit_region(usize eid, paddr_t pa)
+{
+	spin_lock(&region_lock);
+
+	match_result_t res = match_region(eid, pa);
+	if (!res.ok) {
+		spin_unlock(&region_lock);
+		return -1;
+	}
+	reset_head(eid, res.idx);
+
+	spin_unlock(&region_lock);
+}
+
+void free_enclave_regions(usize eid)
+{
+	spin_lock(&region_lock);
+
+	enclave_region_t *enc_reg = &enclave_region[eid];
+
+	usize cur = enc_reg->head;
+	region_t *reg = get_region(cur);
+	while (reg->valid) {
+		usize next = reg->next;
+		clear_region(cur);
+
+		cur = next;
+		reg = get_region(cur);
+	}
+
+	enc_reg->cnt = 0;
+	enc_reg->head = 0;
+
+	spin_unlock(&region_lock);
+}
+
+void init_regions()
+{
+	SPIN_LOCK_INIT(&region_lock);
+
+	// init host region
+	usize size_left = get_pool_base() - PHYS_MEM_START;
+	usize size_right = PHYS_MEM_END - get_pool_base() - POOL_SIZE;
+	enclave_add_region(HOST_EID, PHYS_MEM_START, size_left);
+	enclave_add_region(HOST_EID, get_pool_base() + POOL_SIZE, size_right);
+}
