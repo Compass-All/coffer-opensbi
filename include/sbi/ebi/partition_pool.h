@@ -22,4 +22,3 @@ int init_partition_pool(void);
 __unused void stop_other_harts();
 __unused void resume_other_harts();
 __unused void dump_partition_ownership();
-__unused void dump_region();

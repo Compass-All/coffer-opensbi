@@ -9,22 +9,19 @@
 #include <sbi/sbi_string.h>
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_types.h>
+#include <sbi/ebi/region.h>
 
-typedef struct {
-	paddr_t pa[NUM_REGIONS];
-	usize size[NUM_REGIONS];
-	int cnt;
-} region_t;
+// typedef struct {
+// 	paddr_t pa[NUM_REGIONS];
+// 	usize size[NUM_REGIONS];
+// 	int cnt;
+// } region_t;
 
-static region_t mem_regions[NUM_ENCLAVE + 1];
+// static region_t mem_regions[NUM_ENCLAVE + 1];
 
 static spinlock_t memory_pool_lock, compaction_lock;
 
 static const paddr_t base = 0x140000000UL; // TODO tmp
-
-#define POOL_SIZE   0x240000000UL
-#define NUM_PARTITIONS (POOL_SIZE / PARTITION_SIZE)
-// #define NUM_PARTITIONS 128
 
 static u64 enclave_partition_pool[NUM_PARTITIONS];
 
@@ -34,16 +31,24 @@ static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 #define IDX_TO_PA(idx) ((paddr_t)(base + ((usize)(idx) << PARTITION_SHIFT)))
 #define PA_TO_IDX(pa) ((usize)((paddr_t)(pa) - base) >> PARTITION_SHIFT)
 
+#define MIGRATE_THRESHOLD   128
+
 void region_update_permission(u64 eid)
 {
-	int i;
-	show(mem_regions[eid].cnt);
-	for (i = 0; i < mem_regions[eid].cnt; i++) {
-        show(i);
-        show(mem_regions[eid].pa[i]);
-        show(mem_regions[eid].size[i]);
-		pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
-	}
+    return;
+	// int i;
+	// show(mem_regions[eid].cnt);
+	// for (i = 0; i < mem_regions[eid].cnt; i++) {
+    //     show(i);
+    //     show(mem_regions[eid].pa[i]);
+    //     show(mem_regions[eid].size[i]);
+	// 	pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
+	// }
+}
+
+usize get_pool_base()
+{
+    return base;
 }
 
 void acquire_partition_pool(void)
@@ -65,21 +70,20 @@ static void update_partition_ownership(usize begin, usize end, u64 owner)
 
 void enclave_memory_clear(u64 eid)
 {
-	int i;
     usize idx;
 
     sbi_debug("clear memory of enclave %lu\n", eid);
 
     acquire_partition_pool();
 
-	for (i = 0; i < NUM_REGIONS; i++) {
-		if (mem_regions[eid].size[i]) {
-			sbi_memset((void *)mem_regions[eid].pa[i], 0, mem_regions[eid].size[i]);
-            idx = PA_TO_IDX(mem_regions[eid].pa[i]);
-            update_partition_ownership(idx, idx + (mem_regions[eid].size[i] >> PARTITION_SHIFT), -1);
-		}
+    usize cnt = get_enclave_region_num(eid);
+	for (usize i = 0; i < cnt; i++) {
+        region_info_t reg_info = lookup_region(eid, i);
+        sbi_memset((void *)reg_info.pa, 0, reg_info.size);
+        idx = PA_TO_IDX(reg_info.pa);
+        update_partition_ownership(idx, idx + (reg_info.size >> PARTITION_SHIFT), -1);
 	}
-	sbi_memset(&mem_regions[eid], 0, sizeof(region_t));
+    free_enclave_regions(eid);
 
     // dump_partition_ownership();
 
@@ -141,8 +145,9 @@ static usize alloc_n_partitions(usize n)
 static usize expand_region(u64 eid, usize region_idx, usize n)
 {
     usize ret_idx = -1;
-    usize bottom = PA_TO_IDX(mem_regions[eid].pa[region_idx]);
-    usize top = bottom + (mem_regions[eid].size[region_idx] >> PARTITION_SHIFT);
+    region_info_t reg_info = lookup_region(eid, region_idx);
+    usize bottom = PA_TO_IDX(reg_info.pa);
+    usize top = bottom + (reg_info.size >> PARTITION_SHIFT);
     usize left = bottom;
     usize right = top;
 
@@ -332,8 +337,8 @@ static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
      * 4. Clear source region
      */
 
-    paddr_t src_pa = base + (src_idx << PARTITION_SHIFT);
-    paddr_t dst_pa = base + (dst_idx << PARTITION_SHIFT);
+    paddr_t src_pa = IDX_TO_PA(src_idx);
+    paddr_t dst_pa = IDX_TO_PA(dst_idx);
     usize size = n << PARTITION_SHIFT;
     usize pa_diff = dst_pa - src_pa;
     show(src_pa); show(src_idx);
@@ -353,105 +358,105 @@ static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
 }
 
 // mem_region update
-static void partition_swap(usize x, usize y)
-{
-    usize tmp = -1;
-    usize i;
-    u64 x_owner = enclave_partition_pool[x];
-    u64 y_owner = enclave_partition_pool[y];
+// static void partition_swap(usize x, usize y)
+// {
+//     usize tmp = -1;
+//     usize i;
+//     u64 x_owner = enclave_partition_pool[x];
+//     u64 y_owner = enclave_partition_pool[y];
 
-    if (x_owner == -1) {
-        region_migration(y_owner, y, x, 1);
-    } else if (y_owner == -1) {
-        region_migration(x_owner, x, y, 1);
-    } else {
-        for (i = 0; i < NUM_PARTITIONS; i++) {
-            if (enclave_partition_pool[i] == -1) {
-                tmp = i;
-                break;
-            }
-        }
-        if (tmp == -1) {
-            panic("Error: No space for compaction!\n");
-        }
+//     if (x_owner == -1) {
+//         region_migration(y_owner, y, x, 1);
+//     } else if (y_owner == -1) {
+//         region_migration(x_owner, x, y, 1);
+//     } else {
+//         for (i = 0; i < NUM_PARTITIONS; i++) {
+//             if (enclave_partition_pool[i] == -1) {
+//                 tmp = i;
+//                 break;
+//             }
+//         }
+//         if (tmp == -1) {
+//             panic("Error: No space for compaction!\n");
+//         }
 
-        region_migration(x_owner, x, tmp, 1);
-        region_migration(y_owner, y, x, 1);
-        region_migration(x_owner, tmp, y, 1);
-        // tmp partition cleared afterwards
-    }
+//         region_migration(x_owner, x, tmp, 1);
+//         region_migration(y_owner, y, x, 1);
+//         region_migration(x_owner, tmp, y, 1);
+//         // tmp partition cleared afterwards
+//     }
 
-    sbi_debug("%lu and %lu swapped\n", x, y);
-}
+//     sbi_debug("%lu and %lu swapped\n", x, y);
+// }
 
-static void memory_compaction(void)
-{
-    u64 owner_eid;
-    usize i, j;
+// static void memory_compaction(void)
+// {
+//     u64 owner_eid;
+//     usize i, j;
 
-    dump_partition_ownership();
-    u64 eid = get_current_eid();
-    sbi_printf("eid == %lu\n", eid);
-    sbi_printf("[%s] STOP THE WORLD!\n", __func__);
+//     dump_partition_ownership();
+//     u64 eid = get_current_eid();
+//     sbi_printf("eid == %lu\n", eid);
+//     sbi_printf("[%s] STOP THE WORLD!\n", __func__);
 
-    // force the first partition to be used by some enclave
-    if (enclave_partition_pool[0] == -1) {
-        for (j = 1; j < NUM_PARTITIONS; j++) {
-            if (enclave_partition_pool[j] != -1) {
-                break;
-            }
-        }
-        if (j != NUM_PARTITIONS) {
-            partition_swap(0, j);
-        }
-    }
+//     // force the first partition to be used by some enclave
+//     if (enclave_partition_pool[0] == -1) {
+//         for (j = 1; j < NUM_PARTITIONS; j++) {
+//             if (enclave_partition_pool[j] != -1) {
+//                 break;
+//             }
+//         }
+//         if (j != NUM_PARTITIONS) {
+//             partition_swap(0, j);
+//         }
+//     }
 
-    // compact memory regions
-    for (i = 1; i < NUM_PARTITIONS; i++) {
-        if (enclave_partition_pool[i] == enclave_partition_pool[i - 1]) {
-            continue;
-        }
+//     // compact memory regions
+//     for (i = 1; i < NUM_PARTITIONS; i++) {
+//         if (enclave_partition_pool[i] == enclave_partition_pool[i - 1]) {
+//             continue;
+//         }
 
-        owner_eid = enclave_partition_pool[i - 1];
-        for (j = i + 1; j < NUM_PARTITIONS; j++) {
-            if (enclave_partition_pool[j] == owner_eid) {
-                break;
-            }
-        }
-        if (j != NUM_PARTITIONS) {
-            partition_swap(i, j);
-        }
-    }
+//         owner_eid = enclave_partition_pool[i - 1];
+//         for (j = i + 1; j < NUM_PARTITIONS; j++) {
+//             if (enclave_partition_pool[j] == owner_eid) {
+//                 break;
+//             }
+//         }
+//         if (j != NUM_PARTITIONS) {
+//             partition_swap(i, j);
+//         }
+//     }
 
-    // rebuild region info
-    for (i = 0; i < NUM_PARTITIONS; i++) {
-        owner_eid = enclave_partition_pool[i];
-        sbi_debug("partition %lu: owner = %ld\n", i, (s64)owner_eid);
+//     // rebuild region info
+//     for (i = 0; i < NUM_PARTITIONS; i++) {
+//         owner_eid = enclave_partition_pool[i];
+//         sbi_debug("partition %lu: owner = %ld\n", i, (s64)owner_eid);
 
-        if (owner_eid == -1) {
-            continue;
-        }
-        for (j = i + 1; j < NUM_PARTITIONS; j++) {
-            if (enclave_partition_pool[j] != owner_eid) {
-                break;
-            }
-        }
+//         if (owner_eid == -1) {
+//             continue;
+//         }
+//         for (j = i + 1; j < NUM_PARTITIONS; j++) {
+//             if (enclave_partition_pool[j] != owner_eid) {
+//                 break;
+//             }
+//         }
 
-        sbi_memset(&mem_regions[owner_eid], 0, sizeof(region_t));
-        mem_regions[owner_eid].pa[0] = IDX_TO_PA(i);
-        mem_regions[owner_eid].size[0] = (j - i) << PARTITION_SHIFT;
-        mem_regions[owner_eid].cnt = 1;
+//         sbi_memset(&mem_regions[owner_eid], 0, sizeof(region_t));
+//         mem_regions[owner_eid].pa[0] = IDX_TO_PA(i);
+//         mem_regions[owner_eid].size[0] = (j - i) << PARTITION_SHIFT;
+//         mem_regions[owner_eid].cnt = 1;
 
-        i = j;
-    }
+//         i = j;
+//     }
 
-    sbi_debug("compaction done\n");
+//     sbi_debug("compaction done\n");
 
-    sbi_printf("[%s] RESUME THE WORLD!\n", __func__);
-    dump_partition_ownership();
+//     sbi_printf("[%s] RESUME THE WORLD!\n", __func__);
+//     dump_partition_ownership();
 
-    dump_region();
-}
+//     dump_region();
+// }
 
 void wait_for_compaction(void)
 {
@@ -466,8 +471,8 @@ void wait_for_compaction(void)
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
     bool compacted = false;
-    usize min_idx = 0;
     usize i, ret_idx;
+    usize cnt = get_enclave_region_num(eid);
 
     show(number_of_partitions);
 
@@ -479,63 +484,56 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 retry:
     // Expand current region
     sbi_debug("try expanding exising region\n");
-    for (i = 0; i < mem_regions[eid].cnt; i++) {
+    for (i = 0; i < cnt; i++) {
         ret_idx = expand_region(eid, i, number_of_partitions);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            if (ret_idx < PA_TO_IDX(mem_regions[eid].pa[i])) {
-                mem_regions[eid].pa[i] -= number_of_partitions << PARTITION_SHIFT;
-            }
-            mem_regions[eid].size[i] += number_of_partitions << PARTITION_SHIFT;
+            enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
-        }
-        if (mem_regions[eid].size[i] < mem_regions[eid].size[min_idx]) {
-            min_idx = i;
         }
     }
 
     // New region (or new enclave)
     sbi_debug("try allocating new region\n");
-    if (mem_regions[eid].cnt < NUM_REGIONS) {
+    if (cnt < MIGRATE_THRESHOLD) {
         ret_idx = alloc_n_partitions(number_of_partitions);
         show(number_of_partitions);
         show(ret_idx);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            mem_regions[eid].pa[mem_regions[eid].cnt] = IDX_TO_PA(ret_idx);
-            mem_regions[eid].size[mem_regions[eid].cnt] = number_of_partitions << PARTITION_SHIFT;
-            mem_regions[eid].cnt++;
+            enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
         }
     }
 
     // Migrate smallest region
-    sbi_debug("try migrating smallest region\n");
-    if (mem_regions[eid].cnt > 0) {
-        ret_idx = alloc_n_partitions(
-            (mem_regions[eid].size[min_idx] >> PARTITION_SHIFT)
-            + number_of_partitions
-        );
-        if (ret_idx != -1) {
-            region_migration(
-                eid,
-                PA_TO_IDX(mem_regions[eid].pa[min_idx]),
-                ret_idx,
-                mem_regions[eid].size[min_idx] >> PARTITION_SHIFT
-            );
+    // sbi_debug("try migrating smallest region\n");
+    // region_info_t min_reg_info = get_smallest_region(eid);
+    // if (mem_regions[eid].cnt > 0) {
+    //     ret_idx = alloc_n_partitions(
+    //         (mem_regions[eid].size[min_idx] >> PARTITION_SHIFT)
+    //         + number_of_partitions
+    //     );
+    //     if (ret_idx != -1) {
+    //         region_migration(
+    //             eid,
+    //             PA_TO_IDX(mem_regions[eid].pa[min_idx]),
+    //             ret_idx,
+    //             mem_regions[eid].size[min_idx] >> PARTITION_SHIFT
+    //         );
 
-            mem_regions[eid].pa[min_idx] = IDX_TO_PA(ret_idx);
-            ret_idx += mem_regions[eid].size[min_idx] >> PARTITION_SHIFT;
-            mem_regions[eid].size[min_idx] += number_of_partitions << PARTITION_SHIFT;
+    //         mem_regions[eid].pa[min_idx] = IDX_TO_PA(ret_idx);
+    //         ret_idx += mem_regions[eid].size[min_idx] >> PARTITION_SHIFT;
+    //         mem_regions[eid].size[min_idx] += number_of_partitions << PARTITION_SHIFT;
 
-            show(min_idx);
-            show(ret_idx);
-            show(mem_regions[eid].pa[min_idx]);
-            show(mem_regions[eid].size[min_idx]);
+    //         show(min_idx);
+    //         show(ret_idx);
+    //         show(mem_regions[eid].pa[min_idx]);
+    //         show(mem_regions[eid].size[min_idx]);
 
-            goto alloc_return;
-        }
-    }
+    //         goto alloc_return;
+    //     }
+    // }
 
     if (!compacted) {
         sbi_debug("try compacting the memory pool\n");
@@ -580,7 +578,6 @@ int init_partition_pool(void)
 {
     sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
     sbi_memset(enclave_partition_pool, -1, sizeof(enclave_partition_pool));
-    sbi_memset(mem_regions, 0, (NUM_ENCLAVE + 1) * sizeof(region_t));
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
     return 0;
@@ -618,21 +615,4 @@ __unused void dump_partition_ownership()
     }
     sbi_printf("\n");
     sbi_printf("##### dump partition ownership end   ### \n\n");
-}
-
-__unused void dump_region()
-{
-    for (u64 i = 1; i < NUM_ENCLAVE + 1; i++) {
-        if (!mem_regions[i].cnt)
-            continue;
-        for (int j = 0; j < mem_regions[i].cnt; j++) {
-            sbi_printf(
-                "enclave %lu, region %d: "
-                "pa = 0x%lx (index = %lu), size = 0x%lx (count = %lu)\n",
-                i, j,
-                mem_regions[i].pa[j], PA_TO_IDX(mem_regions[i].pa[j]),
-                mem_regions[i].size[j], mem_regions[i].size[j] >> PARTITION_SHIFT
-            );
-        }
-    }
 }

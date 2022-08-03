@@ -204,6 +204,56 @@ static __enclave_add_region(usize eid, paddr_t pa, usize size)
 	}
 }
 
+static region_info_t __lookup_region(usize eid, usize cnt)
+{
+	region_info_t ret = {
+		.pa = 0,
+		.size = 0
+	};
+
+	enclave_region_t *enc_reg = &enclave_region[eid];
+	usize cur = enc_reg->head;
+	region_t *reg = get_region(cur);
+	for (usize i = 1; i <= enc_reg->cnt; i++) {
+		if (i == cnt) {
+			ret.pa = reg->pa;
+			ret.size = reg->size;
+			break;
+		}
+
+		cur = reg->next;
+		reg = get_region(cur);
+	}
+
+	return ret;
+}
+
+static region_info_t __get_smallest_region(usize eid)
+{
+	region_info_t ret = {
+		.pa = 0,
+		.size = 0
+	};
+
+	enclave_region_t *enc_reg = &enclave_region[eid];
+	usize cur = enc_reg->head;
+	region_t *reg = get_region(cur);
+	usize min_idx = cur;
+	usize min_size = reg->size;
+	for (usize i = 1; i <= enc_reg->cnt; i++) {
+		if (min_size > reg->size)
+			min_idx = cur;
+
+		cur = reg->next;
+		reg = get_region(cur);
+	}
+	region_t *min_reg = get_region(min_idx);
+	ret.pa = min_reg->pa;
+	ret.size = min_reg->size;
+
+	return ret;
+}
+
 void enclave_add_region(usize eid, paddr_t pa, usize size)
 {
 	spin_lock(&region_lock);
@@ -261,6 +311,47 @@ void free_enclave_regions(usize eid)
 	enc_reg->head = 0;
 
 	spin_unlock(&region_lock);
+}
+
+region_info_t lookup_region(usize eid, usize cnt)
+{
+	region_info_t ret;
+	spin_lock(&region_lock);
+	ret = __lookup_region(eid, cnt);
+	spin_unlock(&region_lock);
+	return ret;
+}
+
+usize get_enclave_region_num(usize eid)
+{
+	enclave_region_t *enc_reg = &enclave_region[eid];
+	return enc_reg->cnt;
+}
+
+region_info_t get_smallest_region(usize eid)
+{
+	region_info_t ret;
+	spin_lock(&region_lock);
+	ret = __get_smallest_region(eid);
+	spin_unlock(&region_lock);
+	return ret;
+}
+
+__unused void dump_region(usize eid)
+{
+	enclave_region_t *enc_reg = &enclave_region[eid];
+
+	usize cur = enc_reg->head;
+	region_t *reg = get_region(cur);
+	usize i = 1;
+	while (reg->valid) {
+		sbi_printf("Enclave %lu region %lu: pa = 0x%lx, size = 0x%lx\n",
+			eid, i, reg->pa, reg->size);
+
+		cur = reg->next;
+		reg = get_region(cur);
+		i++;
+	}	
 }
 
 void init_regions()
