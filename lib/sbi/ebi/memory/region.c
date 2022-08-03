@@ -5,6 +5,7 @@
 #include <sbi/riscv_locks.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <enclave/eid.h>
+#include <sbi/sbi_system.h>
 
 #define NUM_MAX_REGION	NUM_PARTITIONS
 #define PHYS_MEM_START	0x80000000UL
@@ -120,7 +121,7 @@ static void remove_region(usize eid, usize idx)
 	enclave_region_t *enc_reg = &enclave_region[eid];
 
 	usize cur = enc_reg->head;
-	usize prev;
+	usize prev = cur;
 	region_t *reg = get_region(cur);
 
 	while (reg->valid && cur != idx) {
@@ -164,7 +165,7 @@ static void reset_head(usize eid, usize new_head)
 	enc_reg->head = new_head;
 }
 
-static __enclave_add_region(usize eid, paddr_t pa, usize size)
+static void __enclave_add_region(usize eid, paddr_t pa, usize size)
 {
 	enclave_region_t *enc_reg = &enclave_region[eid];
 	if (!enc_reg->cnt) {
@@ -177,7 +178,7 @@ static __enclave_add_region(usize eid, paddr_t pa, usize size)
 		show(size);
 	} else {
 		usize cur = enc_reg->head;
-		usize prev;
+		usize prev = cur;
 		region_t *reg = get_region(cur);
 
 		while (reg->valid) {
@@ -273,6 +274,7 @@ int enclave_hit_region(usize eid, paddr_t pa)
 	reset_head(eid, res.idx);
 
 	spin_unlock(&region_lock);
+	return 0;
 }
 
 void enclave_migrate_region(usize eid, paddr_t src_pa, paddr_t dst_pa)

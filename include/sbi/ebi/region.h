@@ -1,6 +1,7 @@
 #pragma once
 
 #include <types.h>
+#include <util/gnu_attribute.h>
 
 typedef struct {
 	paddr_t pa;

@@ -43,11 +43,11 @@
 #ifndef PMP_DISABLED_FOR_TEST
 static void pmp_clear(void)
 {
-    int i;
+    // int i;
     // sbi_debug("Clear\n");
-    for (i = 0; i < 2 * NUM_REGIONS + 2; ++i) {
-        PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
-    }
+    // for (i = 0; i < 2 * NUM_REGIONS + 2; ++i) {
+    //     PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
+    // }
 }
 #endif
 
@@ -55,8 +55,15 @@ void pmp_enable(int idx, paddr_t addr, usize size)
 {
 #ifndef PMP_DISABLED_FOR_TEST
     // sbi_debug("Enable: [%d] addr=0x%lx, size=0x%lx\n", idx, addr, size);
-    PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, OFF);
-    PMP_SET_IDX(2 * idx + 1, addr + size, PMP_ENABLE, TOR);
+    // PMP_SET_IDX(2 * idx, addr, PMP_ENABLE, OFF);
+    // PMP_SET_IDX(2 * idx + 1, addr + size, PMP_ENABLE, TOR);
+    usize shift = PARTITION_SHIFT + 1;
+    paddr_t napot_addr;
+    napot_addr = (addr >> shift) << shift;
+    napot_addr |= (1UL << (shift - 1)) - 1;
+    show(napot_addr);
+
+    PMP_SET_IDX(idx, napot_addr, PMP_ENABLE, NAPOT);
 #endif
 }
 
@@ -96,16 +103,16 @@ __unused
 void pmp_dump(void)
 {
 #ifndef PMP_DISABLED_FOR_TEST
-    unsigned int i;
-    int rc;
-    ulong prot, addr, log2len;
-    show(current_hartid());
-    for (i = 0; i < 2 * NUM_REGIONS + 2; i++) {
-        rc = pmp_get(i, &prot, &addr, &log2len);
-        if (rc) {
-            panic("PMP info read error!\n");
-        }
-        sbi_debug("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n", i, prot, addr, log2len);
-    }
+    // unsigned int i;
+    // int rc;
+    // ulong prot, addr, log2len;
+    // show(current_hartid());
+    // for (i = 0; i < 2 * NUM_REGIONS + 2; i++) {
+    //     rc = pmp_get(i, &prot, &addr, &log2len);
+    //     if (rc) {
+    //         panic("PMP info read error!\n");
+    //     }
+    //     sbi_debug("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n", i, prot, addr, log2len);
+    // }
 #endif
 }

@@ -98,7 +98,7 @@ void clear_device(u64 eid)
     if (enc_holding_device[eid]) {
         release_device(eid);
     }
-    pmp_disable(NUM_REGIONS);
+    // pmp_disable(NUM_REGIONS);
     release_device_list();
 }
 
@@ -162,11 +162,11 @@ void device_update_permission(u64 eid)
         // if (d->holder != eid) {
         //     panic("EID not match!\n");
         // }
-        pmp_enable(NUM_REGIONS, d->pa_start, d->size);
+        // pmp_enable(NUM_REGIONS, d->pa_start, d->size);
     } else {
         // if (eid)
         //     sbi_DEBUG("Enc #%lu not holding device\n", eid);
-        pmp_disable(NUM_REGIONS);
+        // pmp_disable(NUM_REGIONS);
     }
 }
 

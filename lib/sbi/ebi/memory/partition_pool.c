@@ -328,7 +328,7 @@ static void update_page_table(
  * 
  * Caller should ensure all partitions to be migrated belong to the same enclave
  **/
-static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
+__unused static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
 {
     /**
      * 1. Copy and set owner
@@ -536,13 +536,13 @@ retry:
     // }
 
     if (!compacted) {
-        sbi_debug("try compacting the memory pool\n");
-        wait_for_init_enclaves();
-        spin_lock(&compaction_lock);
-        ipi_send_ebi_wait_for_compaction(-1);
-        memory_compaction();
-        spin_unlock(&compaction_lock);
-        flush_tlb();
+        // sbi_debug("try compacting the memory pool\n");
+        // wait_for_init_enclaves();
+        // spin_lock(&compaction_lock);
+        // ipi_send_ebi_wait_for_compaction(-1);
+        // memory_compaction();
+        // spin_unlock(&compaction_lock);
+        // flush_tlb();
         compacted = true;
         goto retry;
     } else {

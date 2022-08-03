@@ -20,6 +20,7 @@
 #include <sbi/sbi_scratch.h>
 #include <sbi/sbi_timer.h>
 #include <sbi/sbi_trap.h>
+#include <sbi/ebi/pmp.h>
 
 static void __noreturn sbi_trap_error(const char* msg, int rc,
     ulong mcause, ulong mtval, ulong mtval2,
@@ -266,6 +267,8 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         rc = match_device_for_enclave(mtval, regs);
         if (rc) {
             return;
+        } else {
+            pmp_dump();
         }
     default:
         /* If the trap came from S or U mode, redirect it there */
