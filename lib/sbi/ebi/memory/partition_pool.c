@@ -10,6 +10,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_types.h>
 #include <sbi/ebi/region.h>
+#include <sbi/sbi_list.h>
 
 // typedef struct {
 // 	paddr_t pa[NUM_REGIONS];
@@ -70,22 +71,22 @@ static void update_partition_ownership(usize begin, usize end, u64 owner)
 
 void enclave_memory_clear(u64 eid)
 {
-    usize idx;
-
     sbi_debug("clear memory of enclave %lu\n", eid);
 
     acquire_partition_pool();
 
-    usize cnt = get_enclave_region_num(eid);
-	for (usize i = 0; i < cnt; i++) {
-        region_info_t reg_info = lookup_region(eid, i);
-        sbi_memset((void *)reg_info.pa, 0, reg_info.size);
-        idx = PA_TO_IDX(reg_info.pa);
-        update_partition_ownership(idx, idx + (reg_info.size >> PARTITION_SHIFT), -1);
-	}
-    free_enclave_regions(eid);
+    enclave_region_t *enc_reg = get_enclave_regions(eid);
+	region_t *cur;
 
-    // dump_partition_ownership();
+    lock_region();
+    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        sbi_memset((void *)cur->pa, 0, cur->size);
+        usize idx = PA_TO_IDX(cur->pa);
+        update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
+    }
+    unlock_region();
+
+    enclave_free_regions(eid);
 
     release_partition_pool();
 }
@@ -142,12 +143,11 @@ static usize alloc_n_partitions(usize n)
     return ret_idx;
 }
 
-static usize expand_region(u64 eid, usize region_idx, usize n)
+static usize expand_region(u64 eid, region_t *reg, usize n)
 {
     usize ret_idx = -1;
-    region_info_t reg_info = lookup_region(eid, region_idx);
-    usize bottom = PA_TO_IDX(reg_info.pa);
-    usize top = bottom + (reg_info.size >> PARTITION_SHIFT);
+    usize bottom = PA_TO_IDX(reg->pa);
+    usize top = bottom + (reg->size >> PARTITION_SHIFT);
     usize left = bottom;
     usize right = top;
 
@@ -464,15 +464,17 @@ void wait_for_compaction(void)
         ;
     
     // todo: update permission here
-    u64 eid = get_current_eid();
-    region_update_permission(eid);
+    // u64 eid = get_current_eid();
+    // region_update_permission(eid);
 }
 
 paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 {
     bool compacted = false;
-    usize i, ret_idx;
-    usize cnt = get_enclave_region_num(eid);
+    usize ret_idx;
+    enclave_region_t *enc_reg = get_enclave_regions(eid);
+    usize cnt = enc_reg->count;
+    region_t *cur;
 
     show(number_of_partitions);
 
@@ -481,11 +483,12 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
     }
 
     acquire_partition_pool();
+    lock_region();
 retry:
     // Expand current region
     sbi_debug("try expanding exising region\n");
-    for (i = 0; i < cnt; i++) {
-        ret_idx = expand_region(eid, i, number_of_partitions);
+    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
             enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
@@ -557,6 +560,7 @@ retry:
 alloc_return:
     flush_tlb();
     // dump_partition_ownership(); // debugging
+    unlock_region();
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
 }
@@ -580,6 +584,8 @@ int init_partition_pool(void)
     sbi_memset(enclave_partition_pool, -1, sizeof(enclave_partition_pool));
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
+
+    region_init();
     return 0;
 }
 

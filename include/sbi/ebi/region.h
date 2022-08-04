@@ -2,19 +2,27 @@
 
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <sbi/sbi_list.h>
+
+typedef struct {
+	usize count;
+	struct sbi_dlist reg_list;	// list head
+} enclave_region_t;
 
 typedef struct {
 	paddr_t pa;
 	usize	size;
-} region_info_t;
 
-void enclave_add_region(usize eid, paddr_t pa, usize size);
-int enclave_hit_region(usize eid, paddr_t pa);
-void enclave_migrate_region(usize eid, paddr_t src_pa, paddr_t dst_pa);
-void free_enclave_regions(usize eid);
-region_info_t lookup_region(usize eid, usize cnt);
-usize get_enclave_region_num(usize eid);
-region_info_t get_smallest_region(usize eid);
-void init_regions();
+	struct sbi_dlist entry;
+} region_t;
 
-__unused void dump_region(usize eid);
+enclave_region_t *get_enclave_regions(u64 eid);
+void lock_region();
+void unlock_region();
+
+void enclave_add_region(u64 eid, paddr_t pa, usize size);
+void enclave_hit_region(u64 eid, paddr_t pa);
+void enclave_free_regions(u64 eid);
+void region_init();
+
+__unused void dump_region(u64 eid);
