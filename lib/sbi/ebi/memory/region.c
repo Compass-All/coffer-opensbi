@@ -53,16 +53,21 @@ static inline void set_region(region_t *reg, paddr_t pa, usize size)
 // TODO: implement this
 static void __enclave_add_new_region(u64 eid, paddr_t pa, usize size)
 {
-	region_t *cur = alloc_new_region();
+	region_t *reg = alloc_new_region();
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
+	show(enc_reg->count);
 
-	cur->pa = pa;
-	cur->size = size;
-	sbi_list_add(&cur->entry, &enc_reg->reg_list);
+	reg->pa = pa;
+	reg->size = size;
+	sbi_list_add(&reg->entry, &enc_reg->reg_list);
 	enc_reg->count++;
+
+	sbi_debug("New region\n");
+	show(reg->pa);
+	show(reg->size);
 }
 
-static int __enclave_add_region(u64 eid, paddr_t pa, usize size)
+static int __enclave_expand_region(u64 eid, paddr_t pa, usize size)
 {
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
 	region_t *cur;
@@ -76,6 +81,9 @@ static int __enclave_add_region(u64 eid, paddr_t pa, usize size)
 		}
 
 		if (start != -1UL) {
+			sbi_debug("Add to original region\n");
+			show(start);
+			show(size + cur->size);
 			set_region(cur, start, size + cur->size);
 			return 0;
 		}
@@ -90,7 +98,7 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 	region_t *cur;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		if (cur->pa == pa) {
+		if (cur->pa <= pa && pa < cur->pa + cur->size) {
 			sbi_list_del_init(&cur->entry);
 			sbi_list_add(&cur->entry, &enc_reg->reg_list);
 			return 0;
@@ -103,14 +111,8 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 static void __enclave_free_regions(u64 eid)
 {
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
-	region_t *cur;
 
-	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		cur->pa 	= 0UL;
-		cur->size 	= 0UL;
-		sbi_list_del_init(&cur->entry);
-	}
-
+	sbi_list_del_init(&enc_reg->reg_list);
 	enc_reg->count = 0;
 }
 
@@ -121,14 +123,17 @@ void enclave_free_regions(u64 eid)
 	unlock_region();
 }
 
+void __enclave_add_region(u64 eid, paddr_t pa, usize size)
+{
+	int ret = __enclave_expand_region(eid, pa, size);
+	if (ret)
+		__enclave_add_new_region(eid, pa, size);
+}
+
 void enclave_add_region(u64 eid, paddr_t pa, usize size)
 {
 	lock_region();
-
-	int ret = __enclave_add_region(eid, pa, size);
-	if (ret)
-		__enclave_add_new_region(eid, pa, size);
-
+	__enclave_add_region(eid, pa, size);
 	unlock_region();
 }
 
@@ -153,6 +158,9 @@ void region_init()
 
 	usize size_left = get_pool_base() - PHYS_MEM_START;
 	usize size_right = PHYS_MEM_END - get_pool_base() - POOL_SIZE;
+
+	enclave_add_region(HOST_EID, 0UL, PHYS_MEM_START); // for testing purpose, disable IO protection
+
 	enclave_add_region(HOST_EID, PHYS_MEM_START, size_left);
 	enclave_add_region(HOST_EID, get_pool_base() + POOL_SIZE, size_right);
 }
@@ -164,9 +172,13 @@ void dump_region_list(u64 eid)
 	region_t *cur;
 	int i = 0;
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
-
 	sbi_printf("Dump region list of enclave %lu, count = %lu:\n",
 		eid, enc_reg->count);
+	
+	if (!enc_reg->count) {
+		unlock_region();
+		return;
+	}
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
 		sbi_printf("%d: pa = 0x%lx, size = 0x%lx\n", i, cur->pa, cur->size);
 	

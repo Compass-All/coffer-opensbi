@@ -3,6 +3,7 @@
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/ebi/pmp.h>
 
 int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 {
@@ -17,7 +18,7 @@ int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 		current_eid,
 		number_of_partitions
 	);
-    region_update_permission(current_eid);
+	activate_lpmp(current_eid);
 
 	return 0;
 }

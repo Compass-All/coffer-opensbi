@@ -34,19 +34,6 @@ static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 
 #define MIGRATE_THRESHOLD   128
 
-void region_update_permission(u64 eid)
-{
-    return;
-	// int i;
-	// show(mem_regions[eid].cnt);
-	// for (i = 0; i < mem_regions[eid].cnt; i++) {
-    //     show(i);
-    //     show(mem_regions[eid].pa[i]);
-    //     show(mem_regions[eid].size[i]);
-	// 	pmp_enable(i, mem_regions[eid].pa[i], mem_regions[eid].size[i]);
-	// }
-}
-
 usize get_pool_base()
 {
     return base;
@@ -78,6 +65,7 @@ void enclave_memory_clear(u64 eid)
     enclave_region_t *enc_reg = get_enclave_regions(eid);
 	region_t *cur;
 
+    sbi_debug("clear memory partitions\n");
     lock_region();
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         sbi_memset((void *)cur->pa, 0, cur->size);
@@ -86,6 +74,7 @@ void enclave_memory_clear(u64 eid)
     }
     unlock_region();
 
+    sbi_debug("clear region data\n");
     enclave_free_regions(eid);
 
     release_partition_pool();
@@ -491,7 +480,7 @@ retry:
         ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
+            __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
         }
     }
@@ -504,7 +493,7 @@ retry:
         show(ret_idx);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
+            __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
         }
     }
@@ -559,7 +548,7 @@ retry:
 
 alloc_return:
     flush_tlb();
-    // dump_partition_ownership(); // debugging
+    dump_partition_ownership(); // debugging
     unlock_region();
     release_partition_pool();
     return IDX_TO_PA(ret_idx);

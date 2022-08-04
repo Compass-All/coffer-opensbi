@@ -7,6 +7,8 @@
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/sbi_system.h>
+#include <sbi/ebi/region.h>
+#include <sbi/sbi_bitops.h>
 
 /** Logical PMP
 This C file aims to provide the following capabilities:
@@ -16,3 +18,112 @@ This C file aims to provide the following capabilities:
  3. invoke low level PMP setters
 */
 
+#define NUM_PMP	8
+
+#define IDX_TO_ADDR_CSR(n) (CSR_PMPADDR0 + (n))
+
+#if __riscv_xlen == 64
+#define IDX_TO_CFG_CSR(n) ((CSR_PMPCFG0 + ((n) >> 2)) & ~1)
+#define IDX_TO_CFG_SHIFT(n) (((n)&7) << 3)
+#elif __riscv_xlen == 32
+#define IDX_TO_CFG_CSR(n) (CSR_PMPCFG0 + ((n) >> 2))
+#define IDX_TO_CFG_SHIFT(n) (((n)&3) << 3)
+#else
+#error "Unexpected __riscv_xlen"
+#endif
+
+#define PMP_A_OFF 0
+#define PMP_ENABLE (PMP_R | PMP_W | PMP_X)
+#define PMP_DISABLE 0
+
+#define PMP_SET_IDX(idx, addr, perm, TYPE)                                 \
+    do {                                                                   \
+        int pmpaddr_csr = IDX_TO_ADDR_CSR(idx);                            \
+        int pmpcfg_csr = IDX_TO_CFG_CSR(idx);                              \
+        int pmpcfg_shift = IDX_TO_CFG_SHIFT(idx);                          \
+        u64 cfg_mask = ~(0xFFUL << pmpcfg_shift);                          \
+        u64 pmpcfg = csr_read_num(pmpcfg_csr) & cfg_mask;                  \
+        pmpcfg |= ((perm | PMP_A_##TYPE) << pmpcfg_shift) & ~cfg_mask;     \
+        csr_write_num(pmpaddr_csr, ((addr) >> PMP_SHIFT) & PMP_ADDR_MASK); \
+        csr_write_num(pmpcfg_csr, pmpcfg);                                 \
+    } while (0)
+
+static bool is_power_of_two(u64 num)
+{
+	if (!num)
+		return 0;
+
+	return (num & (num - 1)) == 0;
+}
+
+static int napot_power(paddr_t pa, usize size)
+{
+	if (is_power_of_two(size) && (pa % size == 0))
+		return __ffs(size);
+	return -1;
+}
+
+static void pmp_clear(void)
+{
+    for (int i = 0; i < NUM_PMP; ++i)
+        PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
+}
+
+__unused void pmp_dump(void)
+{
+    unsigned int i;
+    int rc;
+    ulong prot, addr, log2len;
+    show(current_hartid());
+    for (i = 0; i < NUM_PMP; i++) {
+        rc = pmp_get(i, &prot, &addr, &log2len);
+        if (rc) {
+            panic("PMP info read error!\n");
+        }
+        sbi_debug("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n", i, prot, addr, log2len);
+    }
+}
+
+void activate_lpmp(u64 eid)
+{
+	lock_region();
+
+	pmp_clear();
+
+	enclave_region_t *enc_reg = get_enclave_regions(eid);
+    region_t *cur;
+	int index = NUM_PMP - 1;
+
+	PMP_SET_IDX(index, -1UL, PMP_DISABLE, NAPOT);
+
+	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+		if (index <= 0)
+			break;
+
+		paddr_t pa = cur->pa;
+		usize size = cur->size;
+
+		int pow;
+		if ((pow = napot_power(pa, size)) != -1) {
+			// use NAPOT
+			u64 shift = pow + 1;
+			u64 napot_addr = (pa >> shift) << shift;
+			napot_addr |= (1UL << pow) - 1;
+
+			PMP_SET_IDX(index, napot_addr, PMP_ENABLE, NAPOT);
+			index -= 1;
+		} else {
+			if (index < 2)
+				break;
+
+			// use TOR
+			PMP_SET_IDX(index - 1, pa, PMP_ENABLE, OFF);
+			PMP_SET_IDX(index, pa + size, PMP_ENABLE, TOR);
+			index -= 2;
+		}
+	}
+
+	pmp_dump();
+
+	unlock_region();
+}

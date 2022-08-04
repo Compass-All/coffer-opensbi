@@ -452,7 +452,7 @@ static void enclave_switch(
 	// TODO: consider multi-core cases
 	hartid_to_eid[hart_id] = next_eid;
 
-	pmp_switch(next_eid);
+	activate_lpmp(next_eid);
 
 	if (last_eid != HOST_EID)
 		set_enclave_hartid(last_eid, HARTID_OFFLINE);

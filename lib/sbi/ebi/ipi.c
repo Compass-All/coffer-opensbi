@@ -30,7 +30,7 @@ EBI_DEFINE_IPI_EVENT(postboot_init)
 {
     sbi_debug("Hart #%u received ipi_ebi_postboot_init\n", current_hartid());
     // sbi_timer_set_delta(50000);
-    pmp_switch(get_current_eid());
+    activate_lpmp(get_current_eid());
 	asm volatile("sfence.vma");
 }
 
