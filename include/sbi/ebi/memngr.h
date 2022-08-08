@@ -3,8 +3,8 @@
 
 #include <sbi/sbi_trap.h>
 #include <types.h>
+#include <sbi/ebi/partition_pool.h>
 
-paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions);
 int ebi_mem_alloc_handler(struct sbi_trap_regs *regs);
 int ebi_addr_record_handler(struct sbi_trap_regs *regs);
 

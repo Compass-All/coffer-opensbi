@@ -11,6 +11,7 @@
 #include <sbi/sbi_types.h>
 #include <sbi/ebi/region.h>
 #include <sbi/sbi_list.h>
+#include <sbi/riscv_barrier.h>
 
 // typedef struct {
 // 	paddr_t pa[NUM_REGIONS];
@@ -25,6 +26,7 @@ static spinlock_t memory_pool_lock, compaction_lock;
 static const paddr_t base = 0x140000000UL; // TODO tmp
 
 static u64 enclave_partition_pool[NUM_PARTITIONS];
+static usize avail_count = NUM_PARTITIONS;
 
 static paddr_t emod_manager_start_pa_ptr_table[NUM_ENCLAVE + 1];
 static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
@@ -42,10 +44,12 @@ usize get_pool_base()
 void acquire_partition_pool(void)
 {
     spin_lock(&memory_pool_lock);
+   	smp_mb();
 }
 
 void release_partition_pool(void)
 {
+   	smp_mb();
     spin_unlock(&memory_pool_lock);
 }
 
@@ -80,17 +84,17 @@ void enclave_memory_clear(u64 eid)
     release_partition_pool();
 }
 
-static usize alloc_n_partitions(usize n)
+static usize alloc_n_partitions(usize n, usize *suggestion)
 {
-    usize i = 0, ret_idx = -1;
+    usize i, max_idx = -1, ret_idx = -1;
     usize head = 0;
     u64 owner;
     bool scanning_free = false;
-    usize max_len = n, len;
+    usize max_len = 0, len;
 
     show(n);
 
-    for (; i < NUM_PARTITIONS; i++) {
+    for (i = 0; i < NUM_PARTITIONS; i++) {
         owner = enclave_partition_pool[i];
         if (owner != -1) {
             if (scanning_free) {
@@ -101,7 +105,7 @@ static usize alloc_n_partitions(usize n)
                 if (max_len < len) {
                     sbi_debug("max len updated\n");
                     max_len = len;
-                    ret_idx = head;
+                    max_idx = head;
                 }
             }
         } else {
@@ -116,15 +120,23 @@ static usize alloc_n_partitions(usize n)
         len = i - head;
         if (max_len < len) {
             max_len = len;
-            ret_idx = head;
+            max_idx = head;
         }
     }
+
+    if (max_len >= n)
+        ret_idx = max_idx;
 
     show(ret_idx);
     show(max_len);
 
     if (ret_idx != -1) {
         ret_idx += (max_len - n) >> 1;
+    } else {
+        if (!suggestion)
+            panic("invalid pointer\n");
+        show(max_len);
+        *suggestion = max_len;
     }
 
     show(ret_idx);
@@ -457,13 +469,23 @@ void wait_for_compaction(void)
     // region_update_permission(eid);
 }
 
-paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
+paddr_t alloc_partitions_for_enclave(
+    u64 eid,
+    usize number_of_partitions,
+    usize *suggestion
+)
 {
-    bool compacted = false;
     usize ret_idx;
     enclave_region_t *enc_reg = get_enclave_regions(eid);
     usize cnt = enc_reg->count;
     region_t *cur;
+
+    if (number_of_partitions > avail_count) {
+        LOG(number_of_partitions);
+        LOG(avail_count);
+        LOG(NUM_PARTITIONS);
+        panic("Out of Memory\n");
+    }
 
     show(number_of_partitions);
 
@@ -473,7 +495,6 @@ paddr_t alloc_partitions_for_enclave(u64 eid, usize number_of_partitions)
 
     acquire_partition_pool();
     lock_region();
-retry:
     // Expand current region
     sbi_debug("try expanding exising region\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
@@ -488,13 +509,17 @@ retry:
     // New region (or new enclave)
     sbi_debug("try allocating new region\n");
     if (cnt < MIGRATE_THRESHOLD) {
-        ret_idx = alloc_n_partitions(number_of_partitions);
+        ret_idx = alloc_n_partitions(number_of_partitions, suggestion);
         show(number_of_partitions);
         show(ret_idx);
+        if (suggestion)
+            show(*suggestion);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
             __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
+        } else {
+            goto fail_return;
         }
     }
 
@@ -527,28 +552,34 @@ retry:
     //     }
     // }
 
-    if (!compacted) {
-        // sbi_debug("try compacting the memory pool\n");
-        // wait_for_init_enclaves();
-        // spin_lock(&compaction_lock);
-        // ipi_send_ebi_wait_for_compaction(-1);
-        // memory_compaction();
-        // spin_unlock(&compaction_lock);
-        // flush_tlb();
-        compacted = true;
-        goto retry;
-    } else {
-        spin_lock(&compaction_lock); // hang other cores
-        ipi_send_ebi_wait_for_compaction(-1);
+    // if (!compacted) {
+    //     // sbi_debug("try compacting the memory pool\n");
+    //     // wait_for_init_enclaves();
+    //     // spin_lock(&compaction_lock);
+    //     // ipi_send_ebi_wait_for_compaction(-1);
+    //     // memory_compaction();
+    //     // spin_unlock(&compaction_lock);
+    //     // flush_tlb();
+    //     compacted = true;
+    //     goto retry;
+    // } else {
+    //     spin_lock(&compaction_lock); // hang other cores
+    //     ipi_send_ebi_wait_for_compaction(-1);
 
-        dump_partition_ownership();
-        panic("Error: Out of memory!\n");
-    }
-    __builtin_unreachable();
+    //     dump_partition_ownership();
+    //     panic("Error: Out of memory!\n");
+    // }
+    // __builtin_unreachable();
+
+fail_return:
+    flush_tlb();
+    unlock_region();
+    release_partition_pool();
+    return -1UL;
 
 alloc_return:
+    avail_count -= number_of_partitions;
     flush_tlb();
-    dump_partition_ownership(); // debugging
     unlock_region();
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
@@ -592,7 +623,7 @@ __unused void resume_other_harts()
 __unused void dump_partition_ownership()
 {
     int i;
-    static const u32 entry_per_line = 8;
+    static const u32 entry_per_line = 6;
     sbi_printf("\n ##### dump partition ownership begin ### ");
 
     for (i = 0; i < NUM_PARTITIONS; i++) {

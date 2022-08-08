@@ -18,6 +18,7 @@
 #include <types.h>
 #include <util/gnu_attribute.h>
 #include <util/register.h>
+#include <sbi/ebi/region.h>
 
 typedef struct {
 	u64	eid;
@@ -103,6 +104,16 @@ extern u64 wait_time[], wait_cnt[], max_wait[];
 #define show_time(_)
 #endif
 
+__unused static void *memcpy(void *dest, const void *src, size_t count)
+{
+	return sbi_memcpy(dest, src, count);
+}
+
+__unused static void *memset(void *s, int c, size_t count)
+{
+	return sbi_memset(s, c, count);
+}
+
 // invoked only once during boot
 void init_enclave_desc()
 {
@@ -165,7 +176,7 @@ void set_enclave_satp(u64 eid, u64 satp_value)
 	context->satp = satp_value;
 }
 
-static u8 get_enclave_status(u64 eid)
+u8 get_enclave_status(u64 eid)
 {
 	u8 status;
 
@@ -188,18 +199,22 @@ void wait_for_init_enclaves(void)
         ;
 }
 
-void dump_enclave_status()
+int dump_enclave_status()
 {
+	int active = 0;
 	for (u64 i = 0; i < NUM_ENCLAVE; i++) {
 		u8 status = get_enclave_status(i);
-		if (status)
-			sbi_printf("%lu: %s\n", i, 
+		if (status) {
+			sbi_printf("### %lu: %s\n", i, 
 				status == ENCLAVE_INIT ? "INIT" :
 				status == ENCLAVE_RUN  ? "RUNNING" :
 				status == ENCLAVE_IDLE ? "IDLE" :
 				"Unknown Status"
 			);
+			active = 1;
+		}
 	}
+	return active;
 }
 
 static void set_enclave_status(u64 eid, u8 status)
@@ -481,7 +496,7 @@ static boot_info_t create_enclave()
 	set_enclave_status(eid, ENCLAVE_INIT);
 	atomic_add_return(&num_initializing, 1);
 
-	enclave_pa_start = alloc_partitions_for_enclave(eid, 1);
+	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL);
 	// show(enclave_pa_start);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
@@ -528,7 +543,7 @@ static load_info_t enter_enclave(
 	show(number_of_partitions);
 
 	umode_payload_pa_start =
-		alloc_partitions_for_enclave(eid, number_of_partitions);
+		alloc_partitions_for_enclave(eid, number_of_partitions, NULL);
 	show(umode_payload_pa_start);
 
 	copy_from_user(
@@ -583,6 +598,9 @@ static void resume_enclave(u64 eid)
 
 static void exit_enclave(u64 eid)
 {
+	// debug
+	dump_region_list(eid);
+
 	// free and clear enclave partitions
 	enclave_memory_clear(eid);
 	clear_device(eid);

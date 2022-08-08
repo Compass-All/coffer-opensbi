@@ -7,13 +7,14 @@
 #include <sbi/sbi_error.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_version.h>
-
+#include <sbi/sbi_system.h>
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/message_channel.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/memngr.h>
+#include <sbi/ebi/region.h>
 
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
@@ -92,7 +93,7 @@ static int sbi_ecall_ebi_handler(
 
     case SBI_EXT_EBI_DEBUG_DUMP_STATUS:
     	stop_other_harts();
-        dump_enclave_status();
+        ret = dump_enclave_status();
         resume_other_harts();
         break;
     
@@ -108,9 +109,11 @@ static int sbi_ecall_ebi_handler(
         resume_other_harts();
         break;
 
-    // case 499: // deprecated
-    //     pmp_dump();
-    //     break;
+    case SBI_EXT_EBI_DEBUG_DUMP_REGION:
+        stop_other_harts();
+        dump_region();
+        resume_other_harts();
+        break;
 
 	default:
 		sbi_error("Unknown extension ID: %lu\n", funcid);

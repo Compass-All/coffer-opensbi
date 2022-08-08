@@ -3,7 +3,6 @@
 // debug
 __unused void hexdump(paddr_t addr, usize len)
 {
-#ifdef EBI_DEBUG
 	const u8 group_size = 4;
 	u32 *ptr = (u32 *)addr;
 	for (int i = 0; i < len; i += group_size * sizeof(u32),
@@ -14,5 +13,4 @@ __unused void hexdump(paddr_t addr, usize len)
 			sbi_printf("0x%08x\t", ptr[j]);
 		sbi_printf("0x%08x\n", ptr[group_size - 1]);
 	}
-#endif
 }

@@ -21,6 +21,10 @@
 #include <sbi/sbi_timer.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/ebi/pmp.h>
+#include <sbi/ebi/region.h>
+#include <sbi/ebi/enclave.h>
+#include <sbi/ebi/memory_util.h>
+#include <sbi/ebi/ebi_debug.h>
 
 static void __noreturn sbi_trap_error(const char* msg, int rc,
     ulong mcause, ulong mtval, ulong mtval2,
@@ -219,6 +223,8 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     ulong mcause = csr_read(CSR_MCAUSE);
     ulong mtval = csr_read(CSR_MTVAL), mtval2 = 0, mtinst = 0;
     struct sbi_trap_info trap;
+    paddr_t pa;
+    usize eid = get_current_eid();
 
     if (misa_extension('H')) {
         mtval2 = csr_read(CSR_MTVAL2);
@@ -261,15 +267,20 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         msg = "ecall handler failed";
         break;
     case CAUSE_FETCH_ACCESS:
+        msg = "fetch access fault (PMP)";
     case CAUSE_LOAD_ACCESS:
+        msg = "load access fault (PMP)";
     case CAUSE_STORE_ACCESS:
-        // If device matched for enclave, add to waiting list and suspend
-        rc = match_device_for_enclave(mtval, regs);
-        if (rc) {
-            return;
-        } else {
-            pmp_dump();
-        }
+        msg = "store access fault (PMP)";
+        // PMP Fault
+        pa = get_pa(get_pt_root(), mtval);
+        // TODO: split check and update. panic if error
+        rc = enclave_hit_region(eid, pa);
+        activate_lpmp(eid);
+        // log
+        pmp_dump();
+
+        break;
     default:
         /* If the trap came from S or U mode, redirect it there */
         trap.epc = regs->mepc;

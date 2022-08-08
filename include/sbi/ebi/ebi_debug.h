@@ -13,12 +13,13 @@
 #define EBI_EVAL
 
 #ifdef EBI_DEBUG
-#define sbi_debug(fmt, ...) sbi_printf("[%s] " fmt, __func__, ##__VA_ARGS__)
-#define sbi_DEBUG(fmt, ...) sbi_printf("\033[1;33m[%s] " fmt "\033[0m", __func__, ##__VA_ARGS__)
+#define sbi_debug(fmt, ...) sbi_printf("[Core %u][%s] " fmt, current_hartid(), __func__, ##__VA_ARGS__)
 #else
 #define sbi_debug(fmt, ...)
-#define sbi_DEBUG(fmt, ...)
 #endif
+
+#define sbi_DEBUG(fmt, ...) sbi_printf("\033[1;33m[Core %u][%s] " fmt "\033[0m", current_hartid(), __func__, ##__VA_ARGS__)
+
 #define sbi_error(fmt, ...)                                     \
     sbi_printf("\033[1;41m[%s ERROR] " fmt "\033[0m", __func__, \
         ##__VA_ARGS__)
@@ -38,5 +39,6 @@
 // #define restore_intr(v) csr_write(CSR_MSTATUS, v)
 #define restore_intr(v) csr_swap(CSR_MIE, v)
 #define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
+#define LOG(v)  sbi_printf("[Core %u][%s] " #v "\t=\t0x%lx\n", current_hartid(), __func__, (u64)(v));
 
 __unused void hexdump(paddr_t addr, usize len);

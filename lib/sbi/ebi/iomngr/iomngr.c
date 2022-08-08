@@ -157,7 +157,7 @@ void device_update_permission(u64 eid)
     }
     d = enc_holding_device[eid];
     if (d) {
-        sbi_DEBUG("Enc #%lu holding device #%lu\n", eid, d->id);
+        sbi_debug("Enc #%lu holding device #%lu\n", eid, d->id);
         // sbi_DEBUG("Device #%lu holder #%lu\n", d->id, d->holder);
         // if (d->holder != eid) {
         //     panic("EID not match!\n");
@@ -261,7 +261,7 @@ void io_schedule(struct sbi_trap_regs* regs)
             continue;
         }
         if (atomic_read(&d->num_waiting) != 0) {
-            sbi_DEBUG("Enc #%lu releasing device #%lu\n", d->holder, d->id);
+            sbi_debug("Enc #%lu releasing device #%lu\n", d->holder, d->id);
             release_device(d->holder);
             released = 1;
             flush_tlb();
@@ -274,11 +274,6 @@ void io_schedule(struct sbi_trap_regs* regs)
     // enclave_schedule(regs);
 }
 
-static void* get_pt_root(void)
-{
-    return (void*)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
-}
-
 int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
 {
     u64 eid = get_current_eid();
@@ -288,13 +283,13 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
     sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
     flush_tlb();
     pa = get_pa(get_pt_root(), va);
-    sbi_DEBUG("Checkpoint pa=0x%lx\n", pa);
+    sbi_debug("Checkpoint pa=0x%lx\n", pa);
     device = find_matching_device(pa);
     show(device);
     if (device) {
-        sbi_DEBUG("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
+        sbi_debug("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
         hold_device(eid, device);
-        sbi_DEBUG("#%lu holds device %lu\n", eid, device->id);
+        sbi_debug("#%lu holds device %lu\n", eid, device->id);
         device_update_permission(eid);
         rc = 1;
     }

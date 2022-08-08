@@ -63,6 +63,11 @@ int copy_from_user(
     return 0;
 }
 
+void* get_pt_root(void)
+{
+    return (void*)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
+}
+
 paddr_t get_pa(pte_t* table_root, vaddr_t va)
 {
     sv39_vaddr_t vaddr = va_to_sv39(va);

@@ -5,3 +5,4 @@
 
 int copy_from_user(paddr_t maddr, vaddr_t uaddr, usize size);
 paddr_t get_pa(pte_t *table_root, vaddr_t va);
+void* get_pt_root(void);

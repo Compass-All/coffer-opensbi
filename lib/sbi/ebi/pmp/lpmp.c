@@ -9,6 +9,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/region.h>
 #include <sbi/sbi_bitops.h>
+#include <sbi/riscv_barrier.h>
 
 /** Logical PMP
 This C file aims to provide the following capabilities:
@@ -75,26 +76,39 @@ __unused void pmp_dump(void)
     int rc;
     ulong prot, addr, log2len;
     show(current_hartid());
+
+	lock_region();
+	smp_mb();
+
     for (i = 0; i < NUM_PMP; i++) {
         rc = pmp_get(i, &prot, &addr, &log2len);
         if (rc) {
             panic("PMP info read error!\n");
         }
-        sbi_debug("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n", i, prot, addr, log2len);
+        sbi_printf("[Core %u] Enclave %lu PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n",
+			current_hartid(), get_current_eid(), i, prot, addr, log2len);
     }
+
+	smp_mb();
+	unlock_region();
 }
 
 void activate_lpmp(u64 eid)
 {
 	lock_region();
 
+	smp_mb();
+
 	pmp_clear();
+
+	smp_mb();
 
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
 	int index = NUM_PMP - 1;
 
 	PMP_SET_IDX(index, -1UL, PMP_DISABLE, NAPOT);
+	index--;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
 		if (index <= 0)
@@ -123,7 +137,7 @@ void activate_lpmp(u64 eid)
 		}
 	}
 
-	pmp_dump();
+	smp_mb();
 
 	unlock_region();
 }

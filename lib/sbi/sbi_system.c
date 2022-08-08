@@ -18,6 +18,7 @@
 #include <sbi/sbi_ipi.h>
 #include <sbi/sbi_init.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/ebi/partition_pool.h>
 
 bool sbi_system_reset_supported(u32 reset_type, u32 reset_reason)
 {
@@ -58,6 +59,7 @@ void __noreturn sbi_system_reset(u32 reset_type, u32 reset_reason)
 
 void __noreturn panic(const char *panic_message)
 {
-    sbi_error("%s", panic_message);
+    sbi_error("[Core %u] %s", current_hartid(), panic_message);
+	stop_other_harts();
     while (1);
 }

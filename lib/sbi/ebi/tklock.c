@@ -5,7 +5,7 @@ void tklock_fetch(tklock_t* lock)
 {
     long t = atomic_add_return(&lock->next, 1);
     long owner = atomic_read(&lock->owner);
-    sbi_DEBUG("ticket #%lu, owner=%lu\n", t, owner);
+    sbi_debug("ticket #%lu, owner=%lu\n", t, owner);
     while (t != owner)
         owner = atomic_read(&lock->owner);
 }
