@@ -23,7 +23,13 @@
 
 static spinlock_t memory_pool_lock, compaction_lock;
 
-static const paddr_t base = 0x140000000UL; // TODO tmp
+#ifdef __QEMU__
+static const paddr_t base = 0x180000000UL; // TODO tmp
+#elif defined __UNMATCHED__
+static const paddr_t base = 0x240000000UL; // TODO tmp
+#else
+#error "unknown arch"
+#endif
 
 static u64 enclave_partition_pool[NUM_PARTITIONS];
 static usize avail_count = NUM_PARTITIONS;
@@ -75,6 +81,7 @@ void enclave_memory_clear(u64 eid)
         sbi_memset((void *)cur->pa, 0, cur->size);
         usize idx = PA_TO_IDX(cur->pa);
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
+        avail_count -= cur->size;
     }
     unlock_region();
 
@@ -480,7 +487,16 @@ paddr_t alloc_partitions_for_enclave(
     usize cnt = enc_reg->count;
     region_t *cur;
 
+    // static int cleared = 0;
+    // if (!cleared) {
+    //     stop_other_harts();
+    //     sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
+    //     cleared = 1;
+    //     resume_other_harts();
+    // }
+
     if (number_of_partitions > avail_count) {
+        dump_partition_ownership();
         LOG(number_of_partitions);
         LOG(avail_count);
         LOG(NUM_PARTITIONS);
@@ -516,7 +532,8 @@ paddr_t alloc_partitions_for_enclave(
             show(*suggestion);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
+            __enclave_add_region(eid, IDX_TO_PA(ret_idx),
+                number_of_partitions << PARTITION_SHIFT);
             goto alloc_return;
         } else {
             goto fail_return;
@@ -578,6 +595,8 @@ fail_return:
     return -1UL;
 
 alloc_return:
+    sbi_memset((void *)IDX_TO_PA(ret_idx), 0,
+                number_of_partitions << PARTITION_SHIFT);
     avail_count -= number_of_partitions;
     flush_tlb();
     unlock_region();
@@ -600,7 +619,6 @@ void addr_record(
 
 int init_partition_pool(void)
 {
-    sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
     sbi_memset(enclave_partition_pool, -1, sizeof(enclave_partition_pool));
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
