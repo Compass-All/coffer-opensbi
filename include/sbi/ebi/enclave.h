@@ -3,6 +3,7 @@
 #include <types.h>
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_list.h>
+#include <util/gnu_attribute.h>
 
 #define NUM_ENCLAVE		180
 #define NUM_CORES		8
@@ -22,6 +23,9 @@ int ebi_exit_handler(struct sbi_trap_regs* regs);
 int ebi_sm_halt(struct sbi_trap_regs* regs);
 int ebi_sm_resume(struct sbi_trap_regs* regs);
 
+__unused void DUMP_enclave_context(u64 eid);
+
+u64 get_enclave_sepc(u64 eid);
 int dump_enclave_status();
 u64 get_enclave_satp(u64 eid);
 void set_enclave_satp(u64 eid, u64 satp_value);
