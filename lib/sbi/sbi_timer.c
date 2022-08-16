@@ -19,6 +19,7 @@
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/partition_pool.h>
 #include <enclave/eid.h>
+#include <sbi/ebi/ipi.h>
 
 static unsigned long time_delta_off;
 static u64 (*get_time_val)(const struct sbi_platform *plat);
@@ -85,9 +86,33 @@ void sbi_timer_set_delta_upper(ulong delta_upper)
 
 void sbi_timer_event_start(u64 next_event)
 {
-	if (get_current_eid() != HOST_EID) {
-		show(next_event);;
+	u64 eid = get_current_eid();
+	static u64 count[NUM_ENCLAVE + 1] = { 0 };
+	volatile u64* sifive_mtimecmp = (void*)0x02004000;
+
+	if ((eid == HOST_EID && count[HOST_EID] % 10000 == 0)
+	|| (eid != HOST_EID && count[eid] % 100 == 0)) {
+		sbi_DEBUG("Enclave %lu setting next event: %lu "
+			"(timecmp: %lu\t%lu\t%lu\t%lu)\n",
+			eid, next_event,
+			sifive_mtimecmp[1],
+			sifive_mtimecmp[2],
+			sifive_mtimecmp[3],
+			sifive_mtimecmp[4]
+		);;
 	}
+	count[eid]++;
+
+	if (count[HOST_EID] % 10000 == 0) {
+		u64 now = csr_read(time);
+		for (int i = 1; i <= 4; i++) {
+			if (now > sifive_mtimecmp[i] && now - sifive_mtimecmp[i] > 10000000UL) {
+				sbi_debug("sending IPI\n");
+				ipi_send_ebi_log_pc(-1);
+			}
+		}
+	}
+
 	sbi_platform_timer_event_start(sbi_platform_thishart_ptr(), next_event);
 	csr_clear(CSR_MIP, MIP_STIP);
 	csr_set(CSR_MIE, MIP_MTIP);
@@ -95,13 +120,14 @@ void sbi_timer_event_start(u64 next_event)
 
 void sbi_timer_process(struct sbi_trap_regs* regs)
 {
-	static const ulong interval = 500000;
-	static ulong lasttime = 0;
-	ulong now = csr_read(time);
-	if (now - lasttime >= interval) {
-    	io_schedule(regs);
-		lasttime = now;
-	}
+	// static ulong interval = 5000000UL;
+
+	// static ulong lasttime = 0;
+	// ulong now = csr_read(time);
+	// if (now - lasttime >= interval) {
+    	// io_schedule(regs);
+		// lasttime = now;
+	// }
 	csr_clear(CSR_MIE, MIP_MTIP);
 	csr_set(CSR_MIP, MIP_STIP);
 }
