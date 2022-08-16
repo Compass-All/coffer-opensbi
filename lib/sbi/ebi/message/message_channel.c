@@ -120,10 +120,11 @@ static int check_privilege_mode()
 	u64 mpp 	= (mstatus & (0b11UL << MSTATUS_MPP_SHIFT))
 					>> MSTATUS_MPP_SHIFT;
 
-	show(mpp);
-
-	if (mpp != 1UL)
+	if (mpp != 1UL) {
+		LOG(get_current_eid());
+		LOG(mpp);
 		panic("Message channel cannot be started in U mode enclave\n");
+	}
 
 	return 0;
 }
@@ -136,6 +137,7 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 	paddr_t rx_paddr;
 
 	u64 current_eid = get_current_eid();
+	show(current_eid);
 
 	if (current_eid != HOST_EID)
 		check_privilege_mode();
