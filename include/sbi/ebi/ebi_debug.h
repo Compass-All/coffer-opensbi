@@ -38,7 +38,7 @@
 
 // #define restore_intr(v) csr_write(CSR_MSTATUS, v)
 #define restore_intr(v) csr_swap(CSR_MIE, v)
-#define show(v) sbi_debug("[Core %u]" #v "\t=\t0x%lx\n", current_hartid(), (u64)(v));
+#define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
 #define LOG(v)  sbi_printf("[Core %u][%s] " #v "\t=\t0x%lx\n", current_hartid(), __func__, (u64)(v));
 
 __unused void hexdump(paddr_t addr, usize len);
