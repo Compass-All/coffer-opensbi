@@ -215,10 +215,6 @@ int init_device(void)
 
     u64* sifive_mtimecmp = (void*)0x02004000;
     sifive_mtimecmp[0] = 5000;
-    // for (int i = 0; i < 4; i++) {
-    //     show(sifive_mtimecmp[i]);
-    //     sifive_mtimecmp[i] = 5000;
-    // }
 
     sbi_memset(enc_holding_device, 0, sizeof(enc_holding_device));
     // TODO register device here
