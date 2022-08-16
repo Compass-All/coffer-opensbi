@@ -10,6 +10,7 @@
 #include <sbi/riscv_atomic.h>
 #include <sbi/riscv_encoding.h>
 #include <sbi/riscv_locks.h>
+#include <sbi/riscv_barrier.h>
 #include <sbi/sbi_hartmask.h>
 #include <sbi/sbi_list.h>
 #include <sbi/sbi_string.h>
@@ -73,6 +74,7 @@ static enclave_desc_t		host_desc[NUM_CORES + 1];		// enclave descriptor for host
 static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
 static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
+static spinlock_t 			hartid_table_lock;
 // static atomic_t				num_initializing;				// number of initializing enclaves
 
 #ifdef EBI_EVAL
@@ -135,6 +137,7 @@ void init_enclave_desc()
 	}
 
 	// ATOMIC_INIT(&num_initializing, 0);
+	SPIN_LOCK_INIT(&hartid_table_lock);
 }
 
 static enclave_context_t *get_context_by_eid(u64 eid)
@@ -155,7 +158,18 @@ static enclave_context_t *get_context_by_eid(u64 eid)
 
 static u64 get_eid_by_hartid(u32 hartid)
 {
-	return hartid_to_eid[hartid];
+	u64 ret;
+	spin_lock(&hartid_table_lock);	
+	ret = hartid_to_eid[hartid];
+	spin_unlock(&hartid_table_lock);
+	return ret;
+}
+
+static void set_eid_by_hartid(u32 hartid, u64 eid)
+{
+	spin_lock(&hartid_table_lock);
+	hartid_to_eid[hartid] = eid;
+	spin_unlock(&hartid_table_lock);
 }
 
 u64 get_current_eid(void)
@@ -180,6 +194,8 @@ u8 get_enclave_status(u64 eid)
 {
 	u8 status;
 
+	if (eid == HOST_EID)
+		panic("should not get host status\n");
 	if (eid > NUM_ENCLAVE)
 		panic("invalid eid\n");
 
@@ -202,7 +218,7 @@ u8 get_enclave_status(u64 eid)
 int dump_enclave_status()
 {
 	int active = 0;
-	for (u64 i = 0; i < NUM_ENCLAVE; i++) {
+	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
 		u8 status = get_enclave_status(i);
 		if (status) {
 			sbi_printf("### %lu: %s ", i, 
@@ -222,6 +238,9 @@ int dump_enclave_status()
 
 static void set_enclave_status(u64 eid, u8 status)
 {
+	if (eid == HOST_EID)
+		panic("should not set host status\n");
+
 	if (eid > NUM_ENCLAVE)
 		panic("invalid eid\n");
 	
@@ -491,7 +510,7 @@ static void enclave_switch(
 	restore_context(next_eid, regs);
 
 	// TODO: consider multi-core cases
-	hartid_to_eid[hart_id] = next_eid;
+	set_eid_by_hartid(hart_id, next_eid);
 
 	activate_lpmp(next_eid);
 
@@ -501,6 +520,7 @@ static void enclave_switch(
 		set_enclave_hartid(next_eid, hart_id);
 
 	flush_tlb();
+	smp_mb();
 }
 
 /** allocate eid, allocate primary partition
@@ -655,7 +675,6 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	enclave_switch(HOST_EID, boot_info.eid, regs);
 	// hartid_to_eid[current_hartid()] = boot_info.eid;
 	show(current_hartid());
-	show(hartid_to_eid[current_hartid()]);
 	sbi_debug("hart #%u enc #%lu\n", current_hartid(), boot_info.eid);
 	// pmp_dump();
 
@@ -779,7 +798,6 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	u64 ret = regs->a0; // enclave return value
 
 	show(current_hartid());
-	show(hartid_to_eid[current_hartid()]);
 	u64 current_eid = get_current_eid();
 
 	if (current_eid == HOST_EID)
@@ -793,7 +811,6 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 
 	exit_enclave(current_eid);
 	enclave_switch(current_eid, HOST_EID, regs);
-	hartid_to_eid[current_hartid()] = 0;
 
 	regs->a0 = ret;	// host context
 
