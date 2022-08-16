@@ -5,7 +5,7 @@
 #include <sbi/sbi_trap.h>
 #include <util/gnu_attribute.h>
 
-#define POOL_SIZE   0x240000000UL
+#define POOL_SIZE   0x1C0000000UL
 #define NUM_PARTITIONS (POOL_SIZE / PARTITION_SIZE)
 
 usize get_pool_base();
