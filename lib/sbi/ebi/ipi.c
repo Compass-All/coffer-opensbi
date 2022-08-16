@@ -48,13 +48,38 @@ EBI_DEFINE_IPI_EVENT(update_pmp)
     flush_tlb();
 }
 
+EBI_DEFINE_IPI_EVENT(log_pc)
+{
+    __unused u32 hartid = current_hartid();
+    __unused volatile u64* sifive_mtimecmp = (void*)0x02004000;
+    __unused u64 compare = sifive_mtimecmp[hartid];
+    __unused u64 now = csr_read(time);
+
+    if (now > compare && now - compare > 5000000UL) {
+        __unused u64 mstatus = csr_read(CSR_MSTATUS);
+        __unused u64 mepc = csr_read(CSR_MEPC);
+        __unused u64 mcause = csr_read(CSR_MCAUSE);
+        __unused u64 mpp = (mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
+        __unused u64 eid = get_current_eid();
+
+        sbi_DEBUG("[Enclave %lu] mpp: %lu, "
+            "mstatus = 0x%lx, "
+            "mepc = 0x%lx, "
+            "mcause = 0x%lx\n",
+            eid, mpp, mstatus, mepc, mcause);
+        DUMP_enclave_context(eid);
+    }
+}
+
 EBI_DEFINE_IPI_FUNC(postboot_init)
 EBI_DEFINE_IPI_FUNC(wait_for_compaction)
 EBI_DEFINE_IPI_FUNC(update_pmp)
+EBI_DEFINE_IPI_FUNC(log_pc)
 
 EBI_DEFINE_IPI_OPS("IPI_EBI_POSTBOOT_INIT", postboot_init)
 EBI_DEFINE_IPI_OPS("IPI_EBI_WAIT_FOR_COMPACTION", wait_for_compaction);
 EBI_DEFINE_IPI_OPS("IPI_EBI_UPDATE_PMP", update_pmp)
+EBI_DEFINE_IPI_OPS("IPI_EBI_LOG_PC", log_pc)
 
 int init_ipi(void)
 {
@@ -70,6 +95,7 @@ int init_ipi(void)
     EBI_CREATE_IPI_EVENT(rc, postboot_init);
     EBI_CREATE_IPI_EVENT(rc, wait_for_compaction);
     EBI_CREATE_IPI_EVENT(rc, update_pmp);
+    EBI_CREATE_IPI_EVENT(rc, log_pc);
 
     sbi_debug("send postboot_init\n");
     ipi_send_ebi_postboot_init(-1);

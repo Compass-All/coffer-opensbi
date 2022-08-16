@@ -8,6 +8,7 @@
 EBI_DECLARE_IPI_FUNC(postboot_init)
 EBI_DECLARE_IPI_FUNC(wait_for_compaction)
 EBI_DECLARE_IPI_FUNC(update_pmp)
+EBI_DECLARE_IPI_FUNC(log_pc)
 
 #undef EBI_DECLARE_IPI_FUNC
 
