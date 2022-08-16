@@ -109,6 +109,7 @@ void sbi_timer_event_start(u64 next_event)
 			if (now > sifive_mtimecmp[i] && now - sifive_mtimecmp[i] > 10000000UL) {
 				sbi_debug("sending IPI\n");
 				ipi_send_ebi_log_pc(-1);
+				dump_enclave_status();
 			}
 		}
 	}
