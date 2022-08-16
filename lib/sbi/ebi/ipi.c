@@ -60,13 +60,22 @@ EBI_DEFINE_IPI_EVENT(log_pc)
         __unused u64 mepc = csr_read(CSR_MEPC);
         __unused u64 mcause = csr_read(CSR_MCAUSE);
         __unused u64 mpp = (mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
+
+        __unused u64 sepc = csr_read(CSR_SEPC);
+        __unused u64 satp = csr_read(CSR_SATP);
+        __unused u64 stvec = csr_read(CSR_STVEC);
+
         __unused u64 eid = get_current_eid();
 
-        sbi_DEBUG("[Enclave %lu] mpp: %lu, "
-            "mstatus = 0x%lx, "
-            "mepc = 0x%lx, "
-            "mcause = 0x%lx\n",
-            eid, mpp, mstatus, mepc, mcause);
+        LOG(eid);
+        LOG(mepc);
+        LOG(mpp);
+        LOG(mstatus);
+        LOG(mcause);
+        LOG(sepc);
+        LOG(satp);
+        LOG(stvec);
+
         DUMP_enclave_context(eid);
     }
 }
