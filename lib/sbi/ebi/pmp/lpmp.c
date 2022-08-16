@@ -120,9 +120,9 @@ void activate_lpmp(u64 eid)
 		int pow;
 		if ((pow = napot_power(pa, size)) != -1) {
 			// use NAPOT
-			u64 shift = pow + 1;
-			u64 napot_addr = (pa >> shift) << shift;
-			napot_addr |= (1UL << pow) - 1;
+			// TODO: check this !! bugs remain
+			u64 napot_addr = pa | ((1UL << (pow - 1)) - 1);
+			show(napot_addr);
 
 			PMP_SET_IDX(index, napot_addr, PMP_ENABLE, NAPOT);
 			index -= 1;
