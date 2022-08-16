@@ -8,6 +8,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_list.h>
 #include <sbi/riscv_barrier.h>
+#include <sbi/ebi/pmp.h>
 
 #define NUM_MAX_REGION	NUM_PARTITIONS
 #define PHYS_MEM_START	0x80000000UL
@@ -109,6 +110,9 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
 		if (cur->pa <= pa && pa < cur->pa + cur->size) {
+			// sbi_DEBUG("Enclave %lu hit region 0x%lx, cnt = %lu\n",
+				// eid, cur->pa, cur->count);
+			cur->count++;
 			sbi_list_del_init(&cur->entry);
 			sbi_list_add(&cur->entry, &enc_reg->reg_list);
 // __dump_region_list(eid);
@@ -122,8 +126,19 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 static void __enclave_free_regions(u64 eid)
 {
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
+	region_t *cur;
 
-	sbi_list_del_init(&enc_reg->reg_list);
+	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+		cur->count	= 0;
+		cur->size	= 0;
+		cur->pa		= 0;
+
+		show(cur);
+		show(cur->entry.prev);
+		show(cur->entry.next);
+	}
+
+	SBI_INIT_LIST_HEAD(&enc_reg->reg_list);
 	enc_reg->count = 0;
 }
 
@@ -177,6 +192,7 @@ __unused void __dump_region_list(u64 eid)
 {
 	region_t *cur;
 	int i = 0;
+	usize size = 0;
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
 	sbi_printf("Dump region list of enclave %lu, count = %lu:\n",
 		eid, enc_reg->count);
@@ -188,10 +204,12 @@ __unused void __dump_region_list(u64 eid)
 		sbi_printf("\tRegion %d: pa = 0x%lx, size = 0x%lx\n", i, cur->pa, cur->size);
 
 		i++;
+		size += cur->size;
 		if (i > enc_reg->count) {
 			panic("Exceed max num");
 		}
 	}
+	sbi_printf("Total size: 0x%lx\n", size);
 	sbi_printf("------------------------------\n");
 }
 

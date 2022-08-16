@@ -13,6 +13,8 @@ typedef struct {
 	paddr_t pa;
 	usize	size;
 
+	usize	count;
+
 	struct sbi_dlist entry;
 } region_t;
 
