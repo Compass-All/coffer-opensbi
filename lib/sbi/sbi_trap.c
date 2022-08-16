@@ -25,6 +25,7 @@
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/memory_util.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/sbi_system.h>
 
 static void __noreturn sbi_trap_error(const char* msg, int rc,
     ulong mcause, ulong mtval, ulong mtval2,
@@ -277,8 +278,13 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         // TODO: split check and update. panic if error
         rc = enclave_hit_region(eid, pa);
         activate_lpmp(eid);
-        // log
-        pmp_dump();
+        if (rc) {
+            pmp_dump();
+            LOG(get_pt_root());
+            LOG(pa);
+        }
+        if (eid == 0UL)
+            panic("Error: host should not access this pa\n");
 
         break;
     default:
