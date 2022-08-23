@@ -26,7 +26,7 @@ static spinlock_t memory_pool_lock, compaction_lock;
 #ifdef __QEMU__
 static const paddr_t base = 0x180000000UL; // TODO tmp
 #elif defined __UNMATCHED__
-static const paddr_t base = 0x240000000UL; // TODO tmp
+static const paddr_t base = 0x280400000UL; // TODO tmp
 #else
 #error "unknown arch"
 #endif
@@ -653,7 +653,7 @@ __unused void dump_partition_ownership()
         if (owner == -1)
             sbi_printf("*");
         else
-            sbi_printf("\033[1;41m%lu\033[0m", owner);
+            sbi_printf("#%lu#", owner);
 
         sbi_printf("\t");
     }

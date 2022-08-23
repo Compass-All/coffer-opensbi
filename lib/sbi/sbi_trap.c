@@ -224,8 +224,8 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     ulong mcause = csr_read(CSR_MCAUSE);
     ulong mtval = csr_read(CSR_MTVAL), mtval2 = 0, mtinst = 0;
     struct sbi_trap_info trap;
-    paddr_t pa;
-    usize eid = get_current_eid();
+    __unused paddr_t pa;
+    __unused usize eid = get_current_eid();
 
     if (misa_extension('H')) {
         mtval2 = csr_read(CSR_MTVAL2);

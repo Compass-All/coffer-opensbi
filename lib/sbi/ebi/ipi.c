@@ -44,12 +44,18 @@ EBI_DEFINE_IPI_EVENT(wait_for_compaction)
 EBI_DEFINE_IPI_EVENT(update_pmp)
 {
     // sbi_debug("Hart #%u received ipi_`ebi_update_pmp\n", current_hartid());
-    device_update_permission(get_current_eid());
+    // device_update_permission(get_current_eid());
+    activate_lpmp(get_current_eid());
     flush_tlb();
 }
 
 EBI_DEFINE_IPI_EVENT(log_pc)
 {
+    static u8 dumped = 0;
+
+    if (dumped)
+        return;
+    
     __unused u32 hartid = current_hartid();
     __unused volatile u64* sifive_mtimecmp = (void*)0x02004000;
     __unused u64 compare = sifive_mtimecmp[hartid];
@@ -77,6 +83,7 @@ EBI_DEFINE_IPI_EVENT(log_pc)
         LOG(stvec);
 
         DUMP_enclave_context(eid);
+        dumped = 1;
     }
 }
 

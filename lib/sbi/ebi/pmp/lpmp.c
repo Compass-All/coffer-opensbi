@@ -9,6 +9,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/region.h>
 #include <sbi/sbi_bitops.h>
+#include <sbi/sbi_math.h>
 #include <sbi/riscv_barrier.h>
 
 /** Logical PMP
@@ -70,14 +71,13 @@ static void pmp_clear(void)
         PMP_SET_IDX(i, 0, PMP_DISABLE, OFF);
 }
 
-__unused void pmp_dump(void)
+__unused void __pmp_dump(void)
 {
-    unsigned int i;
+	unsigned int i;
     int rc;
     ulong prot, addr, log2len;
     show(current_hartid());
 
-	lock_region();
 	smp_mb();
 
     for (i = 0; i < NUM_PMP; i++) {
@@ -90,6 +90,12 @@ __unused void pmp_dump(void)
     }
 
 	smp_mb();
+}
+
+__unused void pmp_dump(void)
+{
+	lock_region();
+	__pmp_dump();
 	unlock_region();
 }
 
@@ -137,6 +143,7 @@ void activate_lpmp(u64 eid)
 		}
 	}
 
+	flush_tlb(); // important!
 	smp_mb();
 
 	unlock_region();

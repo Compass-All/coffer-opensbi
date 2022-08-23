@@ -86,6 +86,7 @@ void sbi_timer_set_delta_upper(ulong delta_upper)
 
 void sbi_timer_event_start(u64 next_event)
 {
+#ifdef __UNMATCHED__
 	u64 eid = get_current_eid();
 	static u64 count[NUM_ENCLAVE + 1] = { 0 };
 	volatile u64* sifive_mtimecmp = (void*)0x02004000;
@@ -106,13 +107,15 @@ void sbi_timer_event_start(u64 next_event)
 	if (count[HOST_EID] % 10000 == 0) {
 		u64 now = csr_read(time);
 		for (int i = 1; i <= 4; i++) {
-			if (now > sifive_mtimecmp[i] && now - sifive_mtimecmp[i] > 10000000UL) {
-				sbi_debug("sending IPI\n");
+			if (now > sifive_mtimecmp[i]
+			&& now - sifive_mtimecmp[i] > 10000000UL) {
+				sbi_DEBUG("sending IPI\n");
 				ipi_send_ebi_log_pc(-1);
 				dump_enclave_status();
 			}
 		}
 	}
+#endif
 
 	sbi_platform_timer_event_start(sbi_platform_thishart_ptr(), next_event);
 	csr_clear(CSR_MIP, MIP_STIP);

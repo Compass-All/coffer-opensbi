@@ -10,5 +10,6 @@
 // void pmp_switch(u64 eid);
 void activate_lpmp(u64 eid);
 __unused void pmp_dump(void);
+__unused void __pmp_dump(void);
 
 #endif // EBI_PMP

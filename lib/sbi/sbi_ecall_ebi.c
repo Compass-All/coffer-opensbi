@@ -30,11 +30,6 @@ static int sbi_ecall_ebi_handler(
 
     if (unlikely(first_time)) {
         ipi_send_ebi_postboot_init(-1);
-    // u64* sifive_mtimecmp = (void*)0x02004000;
-    // for (int i = 0; i < 4; i++) {
-    //     show(sifive_mtimecmp[i]);
-    //     sifive_mtimecmp[i] = 50000000;
-    // }
         first_time = false;
     }
 
@@ -113,6 +108,10 @@ static int sbi_ecall_ebi_handler(
         stop_other_harts();
         dump_region();
         resume_other_harts();
+        break;
+
+    case 0x1234:
+        regs->a0 = (u64)current_hartid();
         break;
 
 	default:

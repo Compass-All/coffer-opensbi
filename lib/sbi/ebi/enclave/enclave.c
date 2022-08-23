@@ -452,7 +452,10 @@ __unused static void dump_enclave_context(u64 eid)
 // debug
 __unused void DUMP_enclave_context(u64 eid)
 {
+	stop_other_harts();
 	__unused enclave_context_t *context = get_context_by_eid(eid);
+
+	sbi_DEBUG("Enclave %lu on Core %u\n", eid, current_hartid());
 
 	sbi_DEBUG("csr context:\n");
 	LOG(context->mepc);
@@ -480,6 +483,7 @@ __unused void DUMP_enclave_context(u64 eid)
 			sbi_printf("\n");
 	}
 	sbi_printf("\n");
+	resume_other_harts();
 }
 
 static void save_context(u64 eid, struct sbi_trap_regs *regs)
@@ -509,18 +513,15 @@ static void enclave_switch(
 	save_context(last_eid, regs);
 	restore_context(next_eid, regs);
 
-	// TODO: consider multi-core cases
 	set_eid_by_hartid(hart_id, next_eid);
-
-	activate_lpmp(next_eid);
 
 	if (last_eid != HOST_EID)
 		set_enclave_hartid(last_eid, HARTID_OFFLINE);
 	if (next_eid != HOST_EID)
 		set_enclave_hartid(next_eid, hart_id);
 
+	activate_lpmp(next_eid);
 	flush_tlb();
-	smp_mb();
 }
 
 /** allocate eid, allocate primary partition
@@ -673,10 +674,6 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	reset(boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
-	// hartid_to_eid[current_hartid()] = boot_info.eid;
-	show(current_hartid());
-	sbi_debug("hart #%u enc #%lu\n", current_hartid(), boot_info.eid);
-	// pmp_dump();
 
 	regs->a0 = boot_info.eid;
 	regs->a1 = boot_info.smode_payload_pa_start;
@@ -762,7 +759,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	} else {
 		regs->a0 = short_message;
 	}
-	LOG(regs->a0);
+	show(regs->a0);
 
 	return 0;
 }
