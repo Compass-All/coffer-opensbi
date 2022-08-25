@@ -17,6 +17,7 @@ paddr_t alloc_partitions_for_enclave(u64 eid,
 void addr_record(paddr_t emod_manager_start_pa_ptr,
 	paddr_t umode_pool_pa_aligned_ptr);
 int init_partition_pool(void);
+void clear_entire_pool();
 
 __unused void stop_other_harts();
 __unused void resume_other_harts();

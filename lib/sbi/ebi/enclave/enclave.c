@@ -540,6 +540,13 @@ static boot_info_t create_enclave()
 
 	show(eid);
 
+	static u8 first_enclave = 1;
+	if (first_enclave) {
+		clear_entire_pool();
+		first_enclave = 0;
+		flush_tlb();
+	}
+
 	set_enclave_status(eid, ENCLAVE_INIT);
 	// atomic_add_return(&num_initializing, 1);
 

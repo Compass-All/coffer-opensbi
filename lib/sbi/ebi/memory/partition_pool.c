@@ -24,7 +24,7 @@
 static spinlock_t memory_pool_lock, compaction_lock;
 
 #ifdef __QEMU__
-static const paddr_t base = 0x180000000UL; // TODO tmp
+static const paddr_t base = 0x240000000UL; // TODO tmp
 #elif defined __UNMATCHED__
 static const paddr_t base = 0x240000000UL; // TODO tmp
 #else
@@ -132,8 +132,10 @@ static usize alloc_n_partitions(usize n, usize *suggestion)
     if (ret_idx != -1) {
         ret_idx += (max_len - n) >> 1;
     } else {
-        if (!suggestion)
+        if (!suggestion) {
+            LOG(suggestion);
             panic("invalid pointer\n");
+        }
         show(max_len);
         *suggestion = max_len;
     }
@@ -523,14 +525,6 @@ paddr_t alloc_partitions_for_enclave(
     enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
 
-    static int cleared = 0;
-    if (!cleared) {
-        stop_other_harts();
-        sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
-        cleared = 1;
-        resume_other_harts();
-    }
-
     if (number_of_partitions > avail_count) {
         dump_partition_ownership();
         LOG(number_of_partitions);
@@ -597,6 +591,14 @@ void addr_record(
     umode_pool_pa_aligned_ptr_table[eid] =
         umode_pool_pa_aligned_ptr;
     return;
+}
+
+void clear_entire_pool()
+{
+    stop_other_harts();
+    sbi_DEBUG("Cleaning\n");
+    sbi_memset((void *)base, 0, POOL_SIZE);
+    resume_other_harts();
 }
 
 int init_partition_pool(void)
