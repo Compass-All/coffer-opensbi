@@ -47,15 +47,12 @@ usize get_pool_base()
 
 void acquire_partition_pool(void)
 {
-    // sbi_DEBUG("partition pool try lock\n");
     spin_lock(&memory_pool_lock);
-    // sbi_DEBUG("partition pool lock\n");
 }
 
 void release_partition_pool(void)
 {
     spin_unlock(&memory_pool_lock);
-    // sbi_DEBUG("partition pool lock free\n");
 }
 
 static void update_partition_ownership(usize begin, usize end, u64 owner)
@@ -74,7 +71,6 @@ void enclave_memory_clear(u64 eid)
     enclave_region_t *enc_reg = get_enclave_regions(eid);
 	region_t *cur;
 
-    // sbi_DEBUG("clear memory partitions\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         sbi_memset((void *)cur->pa, 0, cur->size);
         usize idx = PA_TO_IDX(cur->pa);
@@ -480,10 +476,7 @@ int try_region_migration(u64 eid)
     usize res = -1UL;
     int ret;
 
-    // sbi_DEBUG("try region migration\n");
-
     acquire_partition_pool();
-    // sbi_DEBUG("CP1\n");
 
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         if (cur->pa == smallest_info.pa) {
@@ -530,13 +523,13 @@ paddr_t alloc_partitions_for_enclave(
     enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
 
-    // static int cleared = 0;
-    // if (!cleared) {
-    //     stop_other_harts();
-    //     sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
-    //     cleared = 1;
-    //     resume_other_harts();
-    // }
+    static int cleared = 0;
+    if (!cleared) {
+        stop_other_harts();
+        sbi_memset((void*)base, 0, PARTITION_SIZE * NUM_PARTITIONS);
+        cleared = 1;
+        resume_other_harts();
+    }
 
     if (number_of_partitions > avail_count) {
         dump_partition_ownership();
@@ -553,10 +546,8 @@ paddr_t alloc_partitions_for_enclave(
     }
 
     lock_region();
-    // sbi_DEBUG("CP1\n");
     acquire_partition_pool();
     // Expand current region
-    // sbi_DEBUG("try expanding exising region\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
@@ -567,7 +558,6 @@ paddr_t alloc_partitions_for_enclave(
     }
 
     // New region (or new enclave)
-    // sbi_DEBUG("try allocating new region\n");
     ret_idx = alloc_n_partitions(number_of_partitions, suggestion);
     show(number_of_partitions);
     show(ret_idx);
@@ -582,54 +572,6 @@ paddr_t alloc_partitions_for_enclave(
         goto fail_return;
     }
 
-    // Migrate smallest region
-    // sbi_debug("try migrating smallest region\n");
-    // region_info_t min_reg_info = get_smallest_region(eid);
-    // if (mem_regions[eid].cnt > 0) {
-    //     ret_idx = alloc_n_partitions(
-    //         (mem_regions[eid].size[min_idx] >> PARTITION_SHIFT)
-    //         + number_of_partitions
-    //     );
-    //     if (ret_idx != -1) {
-    //         region_migration(
-    //             eid,
-    //             PA_TO_IDX(mem_regions[eid].pa[min_idx]),
-    //             ret_idx,
-    //             mem_regions[eid].size[min_idx] >> PARTITION_SHIFT
-    //         );
-
-    //         mem_regions[eid].pa[min_idx] = IDX_TO_PA(ret_idx);
-    //         ret_idx += mem_regions[eid].size[min_idx] >> PARTITION_SHIFT;
-    //         mem_regions[eid].size[min_idx] += number_of_partitions << PARTITION_SHIFT;
-
-    //         show(min_idx);
-    //         show(ret_idx);
-    //         show(mem_regions[eid].pa[min_idx]);
-    //         show(mem_regions[eid].size[min_idx]);
-
-    //         goto alloc_return;
-    //     }
-    // }
-
-    // if (!compacted) {
-    //     // sbi_debug("try compacting the memory pool\n");
-    //     // wait_for_init_enclaves();
-    //     // spin_lock(&compaction_lock);
-    //     // ipi_send_ebi_wait_for_compaction(-1);
-    //     // memory_compaction();
-    //     // spin_unlock(&compaction_lock);
-    //     // flush_tlb();
-    //     compacted = true;
-    //     goto retry;
-    // } else {
-    //     spin_lock(&compaction_lock); // hang other cores
-    //     ipi_send_ebi_wait_for_compaction(-1);
-
-    //     dump_partition_ownership();
-    //     panic("Error: Out of memory!\n");
-    // }
-    // __builtin_unreachable();
-
 fail_return:
     flush_tlb();
     unlock_region();
@@ -637,8 +579,6 @@ fail_return:
     return -1UL;
 
 alloc_return:
-    sbi_memset((void *)IDX_TO_PA(ret_idx), 0,
-                number_of_partitions << PARTITION_SHIFT);
     avail_count -= number_of_partitions;
     flush_tlb();
     unlock_region();

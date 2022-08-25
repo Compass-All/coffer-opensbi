@@ -72,15 +72,12 @@ region_info_t get_smallest_region(u64 eid)
 
 void lock_region()
 {
-	// sbi_DEBUG("region try lock\n");
 	spin_lock(&region_lock);
-	// sbi_DEBUG("region lock\n");
 }
 
 void unlock_region()
 {
 	spin_unlock(&region_lock);
-	// sbi_DEBUG("region lock free\n");
 }
 
 static inline void set_region(region_t *reg, paddr_t pa, usize size)
