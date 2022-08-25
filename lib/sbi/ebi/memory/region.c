@@ -44,16 +44,43 @@ enclave_region_t *get_enclave_regions(u64 eid)
 	return &enclave_regions[eid];
 }
 
+region_info_t get_smallest_region(u64 eid)
+{
+	region_info_t ret;
+	usize min = -1UL;
+	paddr_t pa = 0UL;
+
+	enclave_region_t *enc_reg = get_enclave_regions(eid);
+	region_t *cur;
+
+	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+		if (cur->size < min) {
+			min = cur->size;
+			pa = cur->pa;
+		}
+	}
+
+	if (min == -1UL) {
+		panic("Enclave owns no region\n");
+	}
+
+	ret.pa = pa;
+	ret.size = min;
+
+	return ret;
+}
+
 void lock_region()
 {
+	// sbi_DEBUG("region try lock\n");
 	spin_lock(&region_lock);
-	smp_mb();
+	// sbi_DEBUG("region lock\n");
 }
 
 void unlock_region()
 {
-	smp_mb();
 	spin_unlock(&region_lock);
+	// sbi_DEBUG("region lock free\n");
 }
 
 static inline void set_region(region_t *reg, paddr_t pa, usize size)
@@ -106,16 +133,13 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 	// LOG(eid);
 	// LOG(pa);
 
-// __dump_region_list(eid);
-
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
 		if (cur->pa <= pa && pa < cur->pa + cur->size) {
-			// sbi_DEBUG("Enclave %lu hit region 0x%lx, cnt = %lu\n",
-				// eid, cur->pa, cur->count);
+			sbi_debug("Enclave %lu hit region 0x%lx, cnt = %lu\n",
+				eid, cur->pa, cur->count);
 			cur->count++;
 			sbi_list_del_init(&cur->entry);
 			sbi_list_add(&cur->entry, &enc_reg->reg_list);
-// __dump_region_list(eid);
 			return 0;
 		}
 	}
@@ -163,10 +187,30 @@ void enclave_add_region(u64 eid, paddr_t pa, usize size)
 	unlock_region();
 }
 
+void __enclave_remove_region(u64 eid, paddr_t pa)
+{
+	enclave_region_t *enc_reg = get_enclave_regions(eid);
+	region_t *cur;
+
+	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+		if (pa == cur->pa) {
+			sbi_list_del_init(&cur->entry);
+			enc_reg->count--;
+			return;
+		}
+	}
+}
+
 int enclave_hit_region(u64 eid, paddr_t pa)
 {
+	int ret;
 	lock_region();
-	int ret = __enclave_hit_region(eid, pa);
+	ret = __enclave_hit_region(eid, pa);
+	if (ret) {
+		unlock_region();
+		return ret;
+	}
+	try_region_migration(eid);
 	unlock_region();
 	return ret;
 }

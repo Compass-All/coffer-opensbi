@@ -26,7 +26,7 @@ static spinlock_t memory_pool_lock, compaction_lock;
 #ifdef __QEMU__
 static const paddr_t base = 0x180000000UL; // TODO tmp
 #elif defined __UNMATCHED__
-static const paddr_t base = 0x280400000UL; // TODO tmp
+static const paddr_t base = 0x240000000UL; // TODO tmp
 #else
 #error "unknown arch"
 #endif
@@ -40,8 +40,6 @@ static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 #define IDX_TO_PA(idx) ((paddr_t)(base + ((usize)(idx) << PARTITION_SHIFT)))
 #define PA_TO_IDX(pa) ((usize)((paddr_t)(pa) - base) >> PARTITION_SHIFT)
 
-#define MIGRATE_THRESHOLD   128
-
 usize get_pool_base()
 {
     return base;
@@ -49,14 +47,15 @@ usize get_pool_base()
 
 void acquire_partition_pool(void)
 {
+    // sbi_DEBUG("partition pool try lock\n");
     spin_lock(&memory_pool_lock);
-   	smp_mb();
+    // sbi_DEBUG("partition pool lock\n");
 }
 
 void release_partition_pool(void)
 {
-   	smp_mb();
     spin_unlock(&memory_pool_lock);
+    // sbi_DEBUG("partition pool lock free\n");
 }
 
 static void update_partition_ownership(usize begin, usize end, u64 owner)
@@ -75,20 +74,17 @@ void enclave_memory_clear(u64 eid)
     enclave_region_t *enc_reg = get_enclave_regions(eid);
 	region_t *cur;
 
-    sbi_debug("clear memory partitions\n");
-    lock_region();
+    // sbi_DEBUG("clear memory partitions\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         sbi_memset((void *)cur->pa, 0, cur->size);
         usize idx = PA_TO_IDX(cur->pa);
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
         avail_count -= cur->size;
     }
-    unlock_region();
+    release_partition_pool();
 
     sbi_debug("clear region data\n");
     enclave_free_regions(eid);
-
-    release_partition_pool();
 }
 
 static usize alloc_n_partitions(usize n, usize *suggestion)
@@ -476,6 +472,54 @@ void wait_for_compaction(void)
     // region_update_permission(eid);
 }
 
+int try_region_migration(u64 eid)
+{
+    region_info_t smallest_info = get_smallest_region(eid);
+    enclave_region_t *enc_reg = get_enclave_regions(eid);
+    region_t *cur;
+    usize res = -1UL;
+    int ret;
+
+    // sbi_DEBUG("try region migration\n");
+
+    acquire_partition_pool();
+    // sbi_DEBUG("CP1\n");
+
+    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        if (cur->pa == smallest_info.pa) {
+            continue;
+        }
+
+        res = expand_region(eid, cur, smallest_info.size >> PARTITION_SHIFT);
+        if (res != -1UL) {
+            sbi_DEBUG("Migrate: Enclave %lu\n", eid);
+            LOG(smallest_info.pa);
+            LOG(smallest_info.size);
+            LOG(cur->pa);
+            LOG(cur->size);
+            LOG(IDX_TO_PA(res));
+__dump_region_list(eid);
+
+            region_migration(eid, PA_TO_IDX(smallest_info.pa),
+                res, smallest_info.size >> PARTITION_SHIFT);
+
+            __enclave_add_region(eid, IDX_TO_PA(res), smallest_info.size);
+            __enclave_remove_region(eid, smallest_info.pa);
+            break;
+        }
+    }
+
+    ret = (res == -1UL) ? -1 : 0;
+
+    if (!ret) {
+        sbi_DEBUG("migration successed\n");
+__dump_region_list(eid);
+    }
+
+    release_partition_pool();
+    return ret;
+}
+
 paddr_t alloc_partitions_for_enclave(
     u64 eid,
     usize number_of_partitions,
@@ -484,7 +528,6 @@ paddr_t alloc_partitions_for_enclave(
 {
     usize ret_idx;
     enclave_region_t *enc_reg = get_enclave_regions(eid);
-    usize cnt = enc_reg->count;
     region_t *cur;
 
     // static int cleared = 0;
@@ -509,10 +552,11 @@ paddr_t alloc_partitions_for_enclave(
         panic("Error: Not supporting alloction for host OS\n");
     }
 
-    acquire_partition_pool();
     lock_region();
+    // sbi_DEBUG("CP1\n");
+    acquire_partition_pool();
     // Expand current region
-    sbi_debug("try expanding exising region\n");
+    // sbi_DEBUG("try expanding exising region\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
@@ -523,21 +567,19 @@ paddr_t alloc_partitions_for_enclave(
     }
 
     // New region (or new enclave)
-    sbi_debug("try allocating new region\n");
-    if (cnt < MIGRATE_THRESHOLD) {
-        ret_idx = alloc_n_partitions(number_of_partitions, suggestion);
-        show(number_of_partitions);
-        show(ret_idx);
-        if (suggestion)
-            show(*suggestion);
-        if (ret_idx != -1) {
-            update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            __enclave_add_region(eid, IDX_TO_PA(ret_idx),
-                number_of_partitions << PARTITION_SHIFT);
-            goto alloc_return;
-        } else {
-            goto fail_return;
-        }
+    // sbi_DEBUG("try allocating new region\n");
+    ret_idx = alloc_n_partitions(number_of_partitions, suggestion);
+    show(number_of_partitions);
+    show(ret_idx);
+    if (suggestion)
+        show(*suggestion);
+    if (ret_idx != -1) {
+        update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
+        __enclave_add_region(eid, IDX_TO_PA(ret_idx),
+            number_of_partitions << PARTITION_SHIFT);
+        goto alloc_return;
+    } else {
+        goto fail_return;
     }
 
     // Migrate smallest region

@@ -117,7 +117,7 @@ void activate_lpmp(u64 eid)
 	index--;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		if (index <= 0)
+		if (index < 0)
 			break;
 
 		paddr_t pa = cur->pa;

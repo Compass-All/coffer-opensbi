@@ -268,11 +268,9 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         msg = "ecall handler failed";
         break;
     case CAUSE_FETCH_ACCESS:
-        msg = "fetch access fault (PMP)";
     case CAUSE_LOAD_ACCESS:
-        msg = "load access fault (PMP)";
     case CAUSE_STORE_ACCESS:
-        msg = "store access fault (PMP)";
+        msg = "access fault (PMP)";
         // PMP Fault
         pa = get_pa(get_pt_root(), mtval);
         // TODO: split check and update. panic if error
