@@ -266,6 +266,6 @@ __unused void dump_region()
 	for (usize i = 1; i <= NUM_ENCLAVE; i++) {
 		u8 status = get_enclave_status(i);
 		if (status)
-			dump_region_list(i);
+			__dump_region_list(i);
 	}
 }

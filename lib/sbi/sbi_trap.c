@@ -25,6 +25,7 @@
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/memory_util.h>
 #include <sbi/ebi/ebi_debug.h>
+#include <sbi/ebi/eval.h>
 #include <sbi/sbi_system.h>
 
 static void __noreturn sbi_trap_error(const char* msg, int rc,
@@ -271,6 +272,9 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     case CAUSE_LOAD_ACCESS:
     case CAUSE_STORE_ACCESS:
         msg = "access fault (PMP)";
+
+        START_TIMER(lpmp, eid);
+
         // PMP Fault
         pa = get_pa(get_pt_root(), mtval);
         // TODO: split check and update. panic if error
@@ -281,8 +285,14 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
             LOG(get_pt_root());
             LOG(pa);
         }
-        if (eid == 0UL)
+        if (eid == 0UL) {
+            LOG(mtval);
+            LOG(get_pt_root());
+            LOG(pa);
             panic("Error: host should not access this pa\n");
+        }
+
+        STOP_TIMER(lpmp, eid);
 
         break;
     default:

@@ -2,6 +2,7 @@
 #include <memory/memory.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
+#include <sbi/ebi/eval.h>
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/pmp.h>
 #include <sbi/riscv_asm.h>
@@ -108,6 +109,8 @@ void activate_lpmp(u64 eid)
 	pmp_clear();
 
 	smp_mb();
+
+	ADD_COUNTER(lpmp, eid);
 
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;

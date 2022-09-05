@@ -15,6 +15,7 @@
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/memngr.h>
 #include <sbi/ebi/region.h>
+#include <sbi/ebi/eval.h>
 
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
@@ -26,6 +27,7 @@ static int sbi_ecall_ebi_handler(
 {
     static bool first_time = true;
     int ret = 0;
+    __unused u64 eid = get_current_eid();
     show(funcid);
 
     if (unlikely(first_time)) {
@@ -63,7 +65,9 @@ static int sbi_ecall_ebi_handler(
 
     case SBI_EXT_EBI_MEM_ALLOC:
         sbi_debug("SBI_EXT_EBI_MEM_ALLOC\n");
+        START_TIMER(mem_alloc, eid);
         ret = ebi_mem_alloc_handler(regs);
+        STOP_TIMER(mem_alloc, eid);
         break;
 
     case SBI_EXT_EBI_ADDR_RECORD:
@@ -87,31 +91,58 @@ static int sbi_ecall_ebi_handler(
         break;
 
     case SBI_EXT_EBI_DEBUG_DUMP_STATUS:
-    	stop_other_harts();
+    	// stop_other_harts();
         ret = dump_enclave_status();
-        resume_other_harts();
+        // resume_other_harts();
         break;
     
     case SBI_EXT_EBI_DEBUG_DUMP_OWNERSHIP:
-    	stop_other_harts();
+    	// stop_other_harts();
         dump_partition_ownership();
-        resume_other_harts();
+        // resume_other_harts();
         break;
     
     case SBI_EXT_EBI_DEBUG_DUMP_PMP:
-    	stop_other_harts();
-        pmp_dump();
-        resume_other_harts();
+    	// stop_other_harts();
+        __pmp_dump();
+        // resume_other_harts();
         break;
 
     case SBI_EXT_EBI_DEBUG_DUMP_REGION:
-        stop_other_harts();
+        // stop_other_harts();
         dump_region();
-        resume_other_harts();
+        // resume_other_harts();
         break;
 
     case 0x1234:
         regs->a0 = (u64)current_hartid();
+        break;
+
+    case 0x12345:
+        // sbi_DEBUG(
+        //     "Enclave %lu: "
+        //     "interrupt: %lu,\t"
+        //     "syscall: %lu,\t"
+        //     "module: %lu\n",
+        //     get_current_eid(),
+        //     regs->a0,
+        //     regs->a1,
+        //     regs->a2
+        // );
+        sbi_DEBUG(
+            "Enclave %lu: "
+            "%lu,"
+            "%lu,"
+            "%lu\n",
+            get_current_eid(),
+            regs->a0,
+            regs->a1,
+            regs->a2
+        );
+        break;
+
+    case SBI_EXT_EBI_GET_EID:
+        regs->a0 = (u64)get_current_eid();
         break;
 
 	default:

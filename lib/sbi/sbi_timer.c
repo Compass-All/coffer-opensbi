@@ -93,7 +93,7 @@ void sbi_timer_event_start(u64 next_event)
 
 	if ((eid == HOST_EID && count[HOST_EID] % 10000 == 0)
 	|| (eid != HOST_EID && count[eid] % 100 == 0)) {
-		sbi_DEBUG("Enclave %lu setting next event: %lu "
+		sbi_debug("Enclave%lu setting next event: %lu "
 			"(timecmp: %lu\t%lu\t%lu\t%lu)\n",
 			eid, next_event,
 			sifive_mtimecmp[1],
@@ -108,7 +108,7 @@ void sbi_timer_event_start(u64 next_event)
 		u64 now = csr_read(time);
 		for (int i = 1; i <= 4; i++) {
 			if (now > sifive_mtimecmp[i]
-			&& now - sifive_mtimecmp[i] > 10000000UL) {
+			&& now - sifive_mtimecmp[i] > 50000000UL) {
 				sbi_DEBUG("sending IPI\n");
 				ipi_send_ebi_log_pc(-1);
 				dump_enclave_status();

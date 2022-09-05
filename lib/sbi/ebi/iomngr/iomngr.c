@@ -39,29 +39,6 @@ static uint64_t device_num = 0;
 
 static device_t* enc_holding_device[NUM_ENCLAVE + 1];
 
-#ifdef EBI_EVAL
-u64 tick_start[NUM_ENCLAVE], tick_end[NUM_ENCLAVE];
-u64 wait_time[NUM_ENCLAVE], wait_cnt[NUM_ENCLAVE];
-u64 max_wait[NUM_ENCLAVE];
-
-#define tick(eid)                         \
-    do {                                  \
-        tick_start[eid] = csr_read(time); \
-        wait_cnt[eid]++;                  \
-        max_wait[eid] = 0; \
-    } while (0)
-#define tock(eid)                                          \
-    do {                                                   \
-        tick_end[eid] = csr_read(time);                    \
-        u64 __tmp = tick_end[eid] - tick_start[eid]; \
-        max_wait[eid] = max_wait[eid] > __tmp ? max_wait[eid] : __tmp; \
-        wait_time[eid] += __tmp; \
-    } while (0)
-#else
-#define tick(_)
-#define tock(_)
-#endif
-
 static struct sbi_dlist* get_device_list(void)
 {
     spin_lock(&device_lock);
@@ -76,9 +53,7 @@ static void release_device_list(void)
 static void hold_device(u64 eid, device_t* d)
 {
     atomic_add_return(&d->num_waiting, 1);
-    tick(eid);
     tklock_fetch(&d->lock);
-    tock(eid);
     atomic_sub_return(&d->num_waiting, 1);
     d->holder = eid;
     enc_holding_device[eid] = d;

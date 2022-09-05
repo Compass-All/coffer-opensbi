@@ -6,6 +6,7 @@
 #include <sbi/ebi/memory_util.h>
 #include <sbi/ebi/partition_pool.h>
 #include <sbi/ebi/pmp.h>
+#include <sbi/ebi/eval.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_atomic.h>
 #include <sbi/riscv_encoding.h>
@@ -76,35 +77,6 @@ static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each co
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 static spinlock_t 			hartid_table_lock;
 // static atomic_t				num_initializing;				// number of initializing enclaves
-
-#ifdef EBI_EVAL
-u64 create_tick[NUM_ENCLAVE], enter_tick[NUM_ENCLAVE], exit_tick[NUM_ENCLAVE];
-
-extern u64 wait_time[], wait_cnt[], max_wait[];
-
-#define reset(eid)                         \
-    do {                                   \
-        create_tick[eid] = csr_read(time); \
-        wait_time[eid] = 0;                \
-        wait_cnt[eid] = 0;                 \
-    } while (0)
-#define tick(eid)                         \
-    do {                                  \
-        enter_tick[eid] = csr_read(time); \
-    } while (0)
-#define tock(eid)                        \
-    do {                                 \
-        exit_tick[eid] = csr_read(time); \
-    } while (0)
-#define show_time(eid) sbi_printf(                                                    \
-    "[Core %u][EBI INFO] eid: %lu, create: %lu, exec: %lu, tot wait: %lu, cnt: %lu, avg wait: %lu, max wait: %lu\n", \
-    current_hartid(), eid, create_tick[eid], exit_tick[eid] - enter_tick[eid], wait_time[eid], wait_cnt[eid], wait_time[eid] / wait_cnt[eid], max_wait[eid])
-#else
-#define reset(_)
-#define tick(_)
-#define tock(_)
-#define show_time(_)
-#endif
 
 __unused static void *memcpy(void *dest, const void *src, size_t count)
 {
@@ -218,6 +190,7 @@ u8 get_enclave_status(u64 eid)
 int dump_enclave_status()
 {
 	int active = 0;
+	u32 alive_count = 0;
 	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
 		u8 status = get_enclave_status(i);
 		if (status) {
@@ -231,8 +204,12 @@ int dump_enclave_status()
 			if (status == ENCLAVE_IDLE)
 				sbi_printf("sepc = 0x%lx", get_enclave_sepc(i));
 			sbi_printf("\n");
+			if (status == ENCLAVE_IDLE || status == ENCLAVE_RUN) {
+				alive_count++;
+			}
 		}
 	}
+	sbi_printf("Alive: %u\n", alive_count);
 	return active;
 }
 
@@ -513,6 +490,9 @@ static void enclave_switch(
 	save_context(last_eid, regs);
 	restore_context(next_eid, regs);
 
+	STOP_TIMER(execution, last_eid);
+	START_TIMER(execution, next_eid);
+
 	set_eid_by_hartid(hart_id, next_eid);
 
 	if (last_eid != HOST_EID)
@@ -539,6 +519,8 @@ static boot_info_t create_enclave()
 		panic("no free enclave!\n");
 
 	show(eid);
+
+	init_timer(eid);
 
 	static u8 first_enclave = 1;
 	if (first_enclave) {
@@ -678,7 +660,10 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 
 	boot_info_t boot_info = create_enclave();
 	show(boot_info.eid);
-	reset(boot_info.eid);
+
+	START_TIMER(creation, boot_info.eid);
+
+	sbi_DEBUG("Enclave%lu created\n", boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
 
@@ -703,6 +688,8 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	vaddr_t	argv	= regs->a2;
 	vaddr_t umode_payload_host_va 	= regs->a3;
 	usize	umode_payload_host_size	= regs->a4;
+
+	START_TIMER(total, eid);
 
 	u64 current_eid = get_current_eid();
 
@@ -731,10 +718,6 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	// show(regs->a1);
 	// show(regs->a2);
 	// pmp_dump();
-	tick(eid);
-#ifdef EBI_EVAL
-	show(enter_tick[eid]);
-#endif
 
 	return 0;
 }
@@ -761,6 +744,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	sbi_debug("Resuming to host: 0x%lx\n", regs->mepc);
 
 	if (status == ENCLAVE_INIT) {
+		STOP_TIMER(creation, current_eid);
 		regs->a0 = current_eid;
 		// atomic_sub_return(&num_initializing, 1); // check this
 	} else {
@@ -804,19 +788,24 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	show(current_hartid());
 	u64 current_eid = get_current_eid();
 
+	START_TIMER(clean_up, current_eid);
+
 	if (current_eid == HOST_EID)
 		panic("Error: enclave cannot be exited from host!\n");
 
 	u8 status = get_enclave_status(current_eid);
 	if (status != ENCLAVE_RUN)
 		panic("Error: Enclave not running!\n");
-	tock(current_eid);
-	show_time(current_eid);
 
 	exit_enclave(current_eid);
 	enclave_switch(current_eid, HOST_EID, regs);
 
 	regs->a0 = ret;	// host context
+
+	STOP_TIMER(clean_up, current_eid);
+	STOP_TIMER(total, current_eid);
+
+	dump_timer(current_eid);
 
 	return 0;
 }

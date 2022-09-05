@@ -36,9 +36,9 @@ EBI_DEFINE_IPI_EVENT(postboot_init)
 
 EBI_DEFINE_IPI_EVENT(wait_for_compaction)
 {
-    sbi_DEBUG("waiting\n");
+    // sbi_DEBUG("waiting\n");
     wait_for_compaction();
-    sbi_DEBUG("wait done\n");
+    // sbi_DEBUG("wait done\n");
 }
 
 EBI_DEFINE_IPI_EVENT(update_pmp)

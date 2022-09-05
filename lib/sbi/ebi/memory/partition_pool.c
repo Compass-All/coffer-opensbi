@@ -10,6 +10,7 @@
 #include <sbi/sbi_system.h>
 #include <sbi/sbi_types.h>
 #include <sbi/ebi/region.h>
+#include <sbi/ebi/eval.h>
 #include <sbi/sbi_list.h>
 #include <sbi/riscv_barrier.h>
 
@@ -77,6 +78,7 @@ void enclave_memory_clear(u64 eid)
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
         avail_count -= cur->size;
     }
+    flush_tlb();
     release_partition_pool();
 
     sbi_debug("clear region data\n");
@@ -472,6 +474,8 @@ void wait_for_compaction(void)
 
 int try_region_migration(u64 eid)
 {
+    START_TIMER(mem_migration, eid);
+
     region_info_t smallest_info = get_smallest_region(eid);
     enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
@@ -488,12 +492,12 @@ int try_region_migration(u64 eid)
         res = expand_region(eid, cur, smallest_info.size >> PARTITION_SHIFT);
         if (res != -1UL) {
             sbi_DEBUG("Migrate: Enclave %lu\n", eid);
-            LOG(smallest_info.pa);
-            LOG(smallest_info.size);
-            LOG(cur->pa);
-            LOG(cur->size);
-            LOG(IDX_TO_PA(res));
-__dump_region_list(eid);
+            show(smallest_info.pa);
+            show(smallest_info.size);
+            show(cur->pa);
+            show(cur->size);
+            show(IDX_TO_PA(res));
+// __dump_region_list(eid);
 
             region_migration(eid, PA_TO_IDX(smallest_info.pa),
                 res, smallest_info.size >> PARTITION_SHIFT);
@@ -507,11 +511,15 @@ __dump_region_list(eid);
     ret = (res == -1UL) ? -1 : 0;
 
     if (!ret) {
-        sbi_DEBUG("migration successed\n");
-__dump_region_list(eid);
+        ADD_COUNTER(mem_migration, eid);
+        sbi_debug("migration successed\n");
+// __dump_region_list(eid);
     }
 
     release_partition_pool();
+
+    STOP_TIMER(mem_migration, eid);
+
     return ret;
 }
 
@@ -573,6 +581,8 @@ fail_return:
     return -1UL;
 
 alloc_return:
+    // sbi_memset((void *)IDX_TO_PA(ret_idx),
+        // 0, number_of_partitions << PARTITION_SHIFT);
     avail_count -= number_of_partitions;
     flush_tlb();
     unlock_region();

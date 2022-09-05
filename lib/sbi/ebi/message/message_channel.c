@@ -4,6 +4,7 @@
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/sbi_system.h>
 #include <sbi/ebi/memory_util.h>
+#include <sbi/ebi/eval.h>
 #include <sbi/riscv_asm.h>
 #include <memory/page_table.h>
 #include <enclave/eid.h>
@@ -121,9 +122,11 @@ static int check_privilege_mode()
 					>> MSTATUS_MPP_SHIFT;
 
 	if (mpp != 1UL) {
-		LOG(get_current_eid());
-		LOG(mpp);
-		panic("Message channel cannot be started in U mode enclave\n");
+		// there is a bug here
+
+		// LOG(get_current_eid());
+		// LOG(mpp);
+		// panic("Message channel cannot be started in U mode enclave\n");
 	}
 
 	return 0;
@@ -138,6 +141,8 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 
 	u64 current_eid = get_current_eid();
 	show(current_eid);
+
+	START_TIMER(message, current_eid);
 
 	if (current_eid != HOST_EID)
 		check_privilege_mode();
@@ -163,6 +168,8 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 		len
 	);
 
+	STOP_TIMER(message, current_eid);
+
 	return 0;
 }
 
@@ -173,6 +180,8 @@ int ebi_send_message_handler(struct sbi_trap_regs* regs)
 	usize	len			= regs->a2;
 
 	u64 current_eid = get_current_eid();
+
+	START_TIMER(message, current_eid);
 
 	u8 type;
 	if (current_eid == HOST_EID) {
@@ -189,6 +198,8 @@ int ebi_send_message_handler(struct sbi_trap_regs* regs)
 		len
 	);
 
+	STOP_TIMER(message, current_eid);
+
 	return 0;
 }
 
@@ -198,6 +209,8 @@ int ebi_stop_listen_handler(struct sbi_trap_regs* regs)
 
 	u64 current_eid = get_current_eid();
 
+	START_TIMER(message, current_eid);
+
 	message_channel_t *channel;
 	if (current_eid == HOST_EID)
 		channel = get_message_channel(eid, CHANNEL_TYPE_TX);
@@ -205,6 +218,8 @@ int ebi_stop_listen_handler(struct sbi_trap_regs* regs)
 		channel = get_message_channel(current_eid, CHANNEL_TYPE_RX);
 
 	reset_channel(channel);
+
+	STOP_TIMER(message, eid);
 
 	return 0;
 }
