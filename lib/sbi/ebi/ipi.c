@@ -62,8 +62,8 @@ EBI_DEFINE_IPI_EVENT(log_pc)
     __unused u64 now = csr_read(time);
 
     if (now > compare && now - compare > 5000000UL) {
-        __unused u64 mstatus = csr_read(CSR_MSTATUS);
-        __unused u64 mepc = csr_read(CSR_MEPC);
+        __unused u64 mstatus = regs->mstatus;
+        __unused u64 mepc = regs->mepc;
         __unused u64 mcause = csr_read(CSR_MCAUSE);
         __unused u64 mpp = (mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
 
