@@ -254,26 +254,47 @@ static void set_enclave_hartid(u64 eid, int hartid)
 // return 0 if not found
 static u64 allocate_free_eid()
 {
-	u64 free_eid = 0;
+	// u64 free_eid = 0;
 
-	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
-		// note: do not use getter or setter here.
-		// since we need to get and set within the same critical section
-		spin_lock(&enclave_desc[i].lock);
-		if (enclave_desc[i].status == ENCLAVE_FREE) {
-			// sbi_debug("Free eid: 0x%lx\n", i);
-			free_eid = i;
-			enclave_desc[i].status = ENCLAVE_INIT;
-			spin_unlock(&enclave_desc[i].lock);
-			break;
-		}
-		spin_unlock(&enclave_desc[i].lock);
+	// for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
+	// 	// note: do not use getter or setter here.
+	// 	// since we need to get and set within the same critical section
+	// 	spin_lock(&enclave_desc[i].lock);
+	// 	if (enclave_desc[i].status == ENCLAVE_FREE) {
+	// 		// sbi_debug("Free eid: 0x%lx\n", i);
+	// 		free_eid = i;
+	// 		enclave_desc[i].status = ENCLAVE_INIT;
+	// 		spin_unlock(&enclave_desc[i].lock);
+	// 		break;
+	// 	}
+	// 	spin_unlock(&enclave_desc[i].lock);
+	// }
+
+	// if (free_eid == 0)
+	// 	sbi_error("No free enclave!\n");
+
+	// return free_eid;
+
+	// ----
+	// monotonic increasing eid allocateor
+	static spinlock_t eid_lock;
+	static int init = 0;
+	static u64 eid_count = 1;
+	u64 ret;
+
+	if (!init) {
+		SPIN_LOCK_INIT(&eid_lock);
+		init = 1;
 	}
 
-	if (free_eid == 0)
-		sbi_error("No free enclave!\n");
+	spin_lock(&eid_lock);
+	ret = eid_count++;
+	spin_unlock(&eid_lock);
+	
+	if (eid_count > NUM_ENCLAVE)
+		panic("Out of EID resource\n");
 
-	return free_eid;
+	return ret;
 }
 
 static enclave_context_t get_init_context(u64 mepc)
