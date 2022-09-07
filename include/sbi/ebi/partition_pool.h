@@ -18,6 +18,7 @@ void addr_record(paddr_t emod_manager_start_pa_ptr,
 	paddr_t umode_pool_pa_aligned_ptr);
 int init_partition_pool(void);
 void clear_entire_pool();
+int is_in_pool(paddr_t pa);
 
 __unused void stop_other_harts();
 __unused void resume_other_harts();

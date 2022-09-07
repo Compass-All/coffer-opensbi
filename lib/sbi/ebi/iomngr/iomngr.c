@@ -6,6 +6,7 @@
 #include <sbi/ebi/iomngr.h>
 #include <sbi/ebi/ipi.h>
 #include <sbi/ebi/pmp.h>
+#include <sbi/ebi/region.h>
 #include <sbi/ebi/tklock.h>
 #include <sbi/riscv_atomic.h>
 #include <sbi/riscv_locks.h>
@@ -53,10 +54,11 @@ static void release_device_list(void)
 static void hold_device(u64 eid, device_t* d)
 {
     atomic_add_return(&d->num_waiting, 1);
-    tklock_fetch(&d->lock);
+    // tklock_fetch(&d->lock);
     atomic_sub_return(&d->num_waiting, 1);
     d->holder = eid;
     enc_holding_device[eid] = d;
+    enclave_add_region(eid, d->pa_start, d->size);
 }
 
 static void release_device(u64 eid)
@@ -64,7 +66,8 @@ static void release_device(u64 eid)
     device_t* d = enc_holding_device[eid];
     enc_holding_device[eid] = NULL;
     d->holder = HOST_EID;
-    tklock_release(&d->lock);
+    // tklock_release(&d->lock);
+    __enclave_remove_region(eid, d->pa_start);
 }
 
 void clear_device(u64 eid)
@@ -134,14 +137,9 @@ void device_update_permission(u64 eid)
     if (d) {
         sbi_debug("Enc #%lu holding device #%lu\n", eid, d->id);
         // sbi_DEBUG("Device #%lu holder #%lu\n", d->id, d->holder);
-        // if (d->holder != eid) {
-        //     panic("EID not match!\n");
-        // }
-        // pmp_enable(NUM_REGIONS, d->pa_start, d->size);
-    } else {
-        // if (eid)
-        //     sbi_DEBUG("Enc #%lu not holding device\n", eid);
-        // pmp_disable(NUM_REGIONS);
+        if (d->holder != eid) {
+            panic("EID not match!\n");
+        }
     }
 }
 
@@ -245,15 +243,10 @@ void io_schedule(struct sbi_trap_regs* regs)
     // enclave_schedule(regs);
 }
 
-int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
+int match_device_for_enclave(u64 eid, paddr_t pa)
 {
-    u64 eid = get_current_eid();
-    paddr_t pa;
     int rc = 0;
     device_t* device;
-    sbi_debug("Checkpoint eid=%lu va=0x%lx\n", eid, va);
-    flush_tlb();
-    pa = get_pa(get_pt_root(), va);
     sbi_debug("Checkpoint pa=0x%lx\n", pa);
     device = find_matching_device(pa);
     show(device);
@@ -261,9 +254,10 @@ int match_device_for_enclave(vaddr_t va, struct sbi_trap_regs* regs)
         sbi_debug("#%lu waiting for device %lu, current holder: %lu\n", eid, device->id, device->holder);
         hold_device(eid, device);
         sbi_debug("#%lu holds device %lu\n", eid, device->id);
-        device_update_permission(eid);
+        // device_update_permission(eid);
         rc = 1;
     }
+    show(rc);
     flush_tlb();
     return rc;
 }

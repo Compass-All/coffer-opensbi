@@ -46,6 +46,11 @@ usize get_pool_base()
     return base;
 }
 
+int is_in_pool(paddr_t pa)
+{
+    return (pa >= base && pa < base + POOL_SIZE);
+}
+
 void acquire_partition_pool(void)
 {
     spin_lock(&memory_pool_lock);
@@ -73,6 +78,8 @@ void enclave_memory_clear(u64 eid)
 	region_t *cur;
 
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        if (!is_in_pool(cur->pa))
+            continue;
         sbi_memset((void *)cur->pa, 0, cur->size);
         usize idx = PA_TO_IDX(cur->pa);
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
@@ -482,10 +489,13 @@ int try_region_migration(u64 eid)
     usize res = -1UL;
     int ret;
 
+    show(smallest_info.pa);
+    show(smallest_info.size);
+
     acquire_partition_pool();
 
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-        if (cur->pa == smallest_info.pa) {
+        if (cur->pa == smallest_info.pa || !is_in_pool(cur->pa)) {
             continue;
         }
 
@@ -550,7 +560,11 @@ paddr_t alloc_partitions_for_enclave(
     lock_region();
     acquire_partition_pool();
     // Expand current region
+    sbi_debug("expand current region\n");
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        if (!is_in_pool(cur->pa))
+            continue;
+
         ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
@@ -560,8 +574,8 @@ paddr_t alloc_partitions_for_enclave(
     }
 
     // New region (or new enclave)
+    sbi_debug("allocate new region\n");
     ret_idx = alloc_n_partitions(number_of_partitions, suggestion);
-    show(number_of_partitions);
     show(ret_idx);
     if (suggestion)
         show(*suggestion);

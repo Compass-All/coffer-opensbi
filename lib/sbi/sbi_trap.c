@@ -277,7 +277,7 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
 
         // PMP Fault
         pa = get_pa(get_pt_root(), mtval);
-        // TODO: split check and update. panic if error
+        match_device_for_enclave(eid, pa);
         rc = enclave_hit_region(eid, pa);
         activate_lpmp(eid);
         if (rc) {

@@ -54,6 +54,9 @@ region_info_t get_smallest_region(u64 eid)
 	region_t *cur;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+		if (!is_in_pool(cur->pa))
+			continue;
+
 		if (cur->size < min) {
 			min = cur->size;
 			pa = cur->pa;
@@ -127,8 +130,8 @@ static int __enclave_hit_region(u64 eid, paddr_t pa)
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
 	region_t *cur;
 
-	// LOG(eid);
-	// LOG(pa);
+	show(eid);
+	show(pa);
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
 		if (cur->pa <= pa && pa < cur->pa + cur->size) {
@@ -201,7 +204,9 @@ void __enclave_remove_region(u64 eid, paddr_t pa)
 int enclave_hit_region(u64 eid, paddr_t pa)
 {
 	int ret;
+	sbi_debug("Got here\n");
 	lock_region();
+	sbi_debug("Got here 2\n");
 	ret = __enclave_hit_region(eid, pa);
 	if (ret) {
 		unlock_region();
