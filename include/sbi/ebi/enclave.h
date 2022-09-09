@@ -5,7 +5,7 @@
 #include <sbi/sbi_list.h>
 #include <util/gnu_attribute.h>
 
-#define NUM_ENCLAVE		1024
+#define NUM_ENCLAVE		1025
 #define NUM_CORES		8
 
 void init_enclave_desc();
