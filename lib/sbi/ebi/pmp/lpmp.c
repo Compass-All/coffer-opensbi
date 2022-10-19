@@ -93,6 +93,16 @@ __unused void __pmp_dump(void)
 	smp_mb();
 }
 
+// #define lock_region() do {			
+// 	sbi_DEBUG("lock region\n");		
+// 	lock_region();					
+// } while (0)
+
+// #define unlock_region() do {		
+// 	sbi_DEBUG("unlock region\n");	
+// 	unlock_region();				
+// } while (0)
+
 __unused void pmp_dump(void)
 {
 	lock_region();

@@ -83,6 +83,16 @@ void unlock_region()
 	spin_unlock(&region_lock);
 }
 
+// #define lock_region() do {			
+// 	sbi_DEBUG("lock region\n");		
+// 	lock_region();					
+// } while (0)
+
+// #define unlock_region() do {		
+// 	sbi_DEBUG("unlock region\n");
+// 	unlock_region();				
+// } while (0)
+
 static inline void set_region(region_t *reg, paddr_t pa, usize size)
 {
 	reg->pa 	= pa;

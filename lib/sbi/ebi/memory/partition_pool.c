@@ -61,6 +61,16 @@ void release_partition_pool(void)
     spin_unlock(&memory_pool_lock);
 }
 
+// #define acquire_partition_pool() do {   
+//     sbi_DEBUG("lock pool\n");           
+//     acquire_partition_pool();           
+// } while (0)
+
+// #define release_partition_pool() do {   
+//     sbi_DEBUG("unlock pool\n");         
+//     release_partition_pool();           
+// } while (0)
+
 static void update_partition_ownership(usize begin, usize end, u64 owner)
 {
     usize i;
@@ -72,6 +82,7 @@ void enclave_memory_clear(u64 eid)
 {
     sbi_debug("clear memory of enclave %lu\n", eid);
 
+    // usize free_count = 0;
     acquire_partition_pool();
 
     enclave_region_t *enc_reg = get_enclave_regions(eid);
@@ -83,8 +94,10 @@ void enclave_memory_clear(u64 eid)
         sbi_memset((void *)cur->pa, 0, cur->size);
         usize idx = PA_TO_IDX(cur->pa);
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
-        avail_count -= cur->size;
+        // free_count += cur->size;
+        avail_count += cur->size;
     }
+    // avail_count += free_count;
     flush_tlb();
     release_partition_pool();
 
@@ -153,6 +166,19 @@ static usize alloc_n_partitions(usize n, usize *suggestion)
 
     return ret_idx;
 }
+
+// static void free_n_partitions(paddr_t pa, usize n)
+// {
+//     // sanity check
+
+//     // boundary check
+
+//     // update ownership
+
+//     // update region
+
+//     // clear memory
+// }
 
 static usize expand_region(u64 eid, region_t *reg, usize n)
 {
@@ -510,7 +536,7 @@ int try_region_migration(u64 eid)
 // __dump_region_list(eid);
 
             region_migration(eid, PA_TO_IDX(smallest_info.pa),
-                res, smallest_info.size >> PARTITION_SHIFT);
+            res, smallest_info.size >> PARTITION_SHIFT);
 
             __enclave_add_region(eid, IDX_TO_PA(res), smallest_info.size);
             __enclave_remove_region(eid, smallest_info.pa);
@@ -532,6 +558,16 @@ int try_region_migration(u64 eid)
 
     return ret;
 }
+
+// #define lock_region() do {			
+// 	sbi_DEBUG("lock region\n");		
+// 	lock_region();					
+// } while (0)
+
+// #define unlock_region() do {		
+// 	sbi_DEBUG("unlock region\n");	
+// 	unlock_region();				
+// } while (0)
 
 paddr_t alloc_partitions_for_enclave(
     u64 eid,
