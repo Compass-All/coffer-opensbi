@@ -4,7 +4,7 @@
 #include <sbi/sbi_unpriv.h>
 #include <util/gnu_attribute.h>
 
-static pte_t* get_pte(pte_t* root, uintptr_t va)
+__unused static pte_t* get_pte(pte_t* root, uintptr_t va)
 {
 #define MASK_OFFSET 0xfff
 #define MASK_L0 0x1ff000
@@ -68,11 +68,60 @@ void* get_pt_root(void)
     return (void*)((csr_read(satp) & 0xFFFFFFFFFFF) << 12);
 }
 
-paddr_t get_pa(pte_t* table_root, vaddr_t va)
+struct walk_page_table_result {
+	u8 		level;	// -1 for not valid
+	pte_t	pte;
+};
+
+static struct walk_page_table_result walk_page_table(pte_t *table_root, vaddr_t va)
 {
-    sv39_vaddr_t vaddr = va_to_sv39(va);
-    pte_t* pte = get_pte(table_root, va);
-    if (!pte)
-        return 0;
-    return (pte->ppn << PAGE_SHIFT) + vaddr.offset;
+#define MASK_OFFSET 0xfff
+#define MASK_L0 0x1ff000
+#define MASK_L1 0x3fe00000
+#define MASK_L2 0x7fc0000000
+    u64 layer_offset[] = { (va & MASK_L2) >> 30, (va & MASK_L1) >> 21,
+        (va & MASK_L0) >> 12 };
+    pte_t* tmp_entry;
+	pte_t* root = table_root;
+	struct walk_page_table_result ret = {
+		.level = -1,
+	};
+    int i;
+
+    for (i = 0; i < 3; ++i) {
+        tmp_entry = &root[layer_offset[i]];
+        if (!tmp_entry->v) {
+			sbi_printf("not valid\n");
+            return ret;
+        }
+        if ((tmp_entry->r | tmp_entry->w | tmp_entry->x)) {
+			ret.level = i;
+			ret.pte = *tmp_entry;
+            return ret;
+        }
+
+        root = (pte_t*)((u64)tmp_entry->ppn << PAGE_SHIFT);
+    }
+    return ret;
+}
+
+paddr_t get_pa(pte_t *table_root, vaddr_t va)
+{
+	struct walk_page_table_result result = walk_page_table(table_root, va);
+	if (result.level == (u8)-1) {
+		sbi_printf("VA 0x%lx not valid\n", va);
+		return 0UL;
+	}
+	u8 level = result.level;
+	pte_t pte = result.pte;
+
+	paddr_t base = pte.ppn << PAGE_SHIFT;
+
+	u8 number_of_ones = PAGE_SHIFT + (2 - level) * SV39_VPN_LEN;
+	u64 mask = (1 << number_of_ones) - 1;
+	u64 offset = mask & va;
+
+	paddr_t pa = base + offset;
+
+	return pa;
 }
