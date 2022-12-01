@@ -95,7 +95,7 @@ void enclave_memory_clear(u64 eid)
         usize idx = PA_TO_IDX(cur->pa);
         update_partition_ownership(idx, idx + (cur->size >> PARTITION_SHIFT), -1);
         // free_count += cur->size;
-        avail_count += cur->size;
+        avail_count += cur->size >> PARTITION_SHIFT;
     }
     // avail_count += free_count;
     flush_tlb();
@@ -160,6 +160,10 @@ static usize alloc_n_partitions(usize n, usize *suggestion)
         }
         show(max_len);
         *suggestion = max_len;
+        if (max_len == 0) {
+            dump_partition_ownership();
+            panic("Stall\n");
+        }
     }
 
     show(ret_idx);
@@ -588,6 +592,7 @@ paddr_t alloc_partitions_for_enclave(
     }
 
     show(number_of_partitions);
+    show(avail_count);
 
     if (eid == HOST_EID) {
         panic("Error: Not supporting alloction for host OS\n");
