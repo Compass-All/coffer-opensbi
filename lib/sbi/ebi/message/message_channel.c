@@ -1,3 +1,4 @@
+#include "memory/memory.h"
 #include <types.h>
 #include <sbi/ebi/message_channel.h>
 #include <sbi/ebi/enclave.h>
@@ -11,7 +12,7 @@
 
 typedef struct {
 	vaddr_t tx_vaddr;
-	paddr_t rx_paddr;
+	vaddr_t rx_vaddr;
 
 	usize len;
 
@@ -46,40 +47,78 @@ static message_channel_t *get_message_channel(u64 eid, u8	type)
 static void start_message_channel(
 	u64		eid,
 	u8		type,
-	paddr_t rx_paddr,
+	vaddr_t rx_vaddr,
 	usize	len
 )
 {
 	message_channel_t *channel = get_message_channel(eid, type);
 
-	show(eid); show(type); show(rx_paddr); show(len);
+	show(eid); show(type); show(rx_vaddr); show(len);
 
 	if (channel->status != MESSAGE_CHANNEL_IDLE) {
 		sbi_error("channel already in use\n");
 		return;
 	}
 
-	channel->rx_paddr	= rx_paddr;
+	channel->rx_vaddr	= rx_vaddr;
 	channel->len		= len;
 	channel->status		= MESSAGE_CHANNEL_INUSE;
 }
 
-static int copy_message(message_channel_t *channel)
+static int copy_message(message_channel_t *channel, u64 eid)
 {
-	int ret = copy_from_user(
-		channel->rx_paddr,
-		channel->tx_vaddr,
-		channel->len
-	);
+	u64 satp = get_enclave_satp(eid);
+	pte_t *page_table_root = (pte_t *) ((satp << 20) >> 8);
+	if (satp == 0)
+		panic("Message can only be copied when MMU is on\n");
+	// rx_paddr = get_pa(page_table_root, rx_vaddr);
 
-	show(channel->len);
+	vaddr_t rx_vaddr = channel->rx_vaddr, tx_vaddr = channel->tx_vaddr;
+	paddr_t rx_paddr;
+	usize len = channel->len;
 
-	return ret;
+	usize gap = PAGE_UP(rx_vaddr) - rx_vaddr;
+	if (len < gap)
+		gap = len;
+	if (gap) {
+		rx_paddr = get_pa(page_table_root, rx_vaddr);
+		sbi_debug("gap: 0x%lx, rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
+			gap, rx_paddr, rx_vaddr, tx_vaddr);
+		copy_from_user(rx_paddr, tx_vaddr, gap);
+		hexdump(rx_paddr, gap);
+	}
+	len -= gap;
+	rx_vaddr += gap;
+	tx_vaddr += gap;
+
+	if (!len)
+		return 0;
+	if (rx_vaddr % PAGE_SIZE)
+		panic("not aligned\n");
+
+	while (len >= PAGE_SIZE) {
+		rx_paddr = get_pa(page_table_root, rx_vaddr);
+		sbi_debug("copy page: rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
+			rx_paddr, rx_vaddr, tx_vaddr);
+		copy_from_user(rx_paddr, tx_vaddr, PAGE_SIZE);
+		len -= PAGE_SIZE;
+		rx_vaddr += PAGE_SIZE;
+		tx_vaddr += PAGE_SIZE;
+	}
+
+	if (len) {
+		rx_paddr = get_pa(page_table_root, rx_vaddr);
+		sbi_debug("copy rest: len: 0x%lx, rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
+			len, rx_paddr, rx_vaddr, tx_vaddr);
+		copy_from_user(rx_paddr, tx_vaddr, len);
+	}
+
+	return 0;
 }
 static void reset_channel(message_channel_t *channel)
 {
 	channel->tx_vaddr	= 0;
-	channel->rx_paddr 	= 0;
+	channel->rx_vaddr 	= 0;
 	channel->len 		= 0;
 	channel->status		= MESSAGE_CHANNEL_IDLE;
 }
@@ -108,7 +147,8 @@ static void finish_message_channel(
 	channel->tx_vaddr	= tx_vaddr;
 	channel->len		= len;
 
-	int ret = copy_message(channel);
+	u64 rx_eid = (type == CHANNEL_TYPE_TX) ? HOST_EID : eid;
+	int ret = copy_message(channel, rx_eid);
 	if (ret)
 		panic("Message copy error\n");
 
@@ -137,7 +177,6 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 	u64		eid			= regs->a0;
 	vaddr_t rx_vaddr	= regs->a1;
 	usize	len			= regs->a2;
-	paddr_t rx_paddr;
 
 	u64 current_eid = get_current_eid();
 	show(current_eid);
@@ -155,16 +194,10 @@ int ebi_listen_message_handler(struct sbi_trap_regs* regs)
 		eid = current_eid;
 	}
 
-	u64 satp = csr_read(CSR_SATP);
-	pte_t *page_table_root = (pte_t *)((satp << 20) >> 8);
-	if (satp == 0)
-		panic("Message can only be copied when MMU is on\n");
-    rx_paddr = get_pa(page_table_root, rx_vaddr);
-
 	start_message_channel(
 		eid,
 		type,
-		rx_paddr,
+		rx_vaddr,
 		len
 	);
 
