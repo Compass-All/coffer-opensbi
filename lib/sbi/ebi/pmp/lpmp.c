@@ -1,5 +1,6 @@
 #include <enclave/eid.h>
 #include <memory/memory.h>
+#include <util/console.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/enclave.h>
 #include <sbi/ebi/eval.h>
@@ -81,13 +82,28 @@ __unused void __pmp_dump(void)
 
 	smp_mb();
 
+	sbi_printf(KBLU "[Core %u] PMP configuration for enclave %lu:\n" RESET,
+		current_hartid(), get_current_eid());
     for (i = 0; i < NUM_PMP; i++) {
         rc = pmp_get(i, &prot, &addr, &log2len);
         if (rc) {
             panic("PMP info read error!\n");
         }
-        sbi_printf("[Core %u] Enclave %lu PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n",
-			current_hartid(), get_current_eid(), i, prot, addr, log2len);
+		char *pmpmode = ((prot & PMP_A) == 0) 			? "Off" : 
+						((prot & PMP_A) == PMP_A_NA4) 	? "NA4" :
+						((prot & PMP_A) == PMP_A_NAPOT) ? "NAPOT" :
+						((prot & PMP_A) == PMP_A_TOR) 	? "TOR" :
+						"Error";
+		char *perm_r = (prot & PMP_R) ? "R" : "-";
+		char *perm_w = (prot & PMP_W) ? "W" : "-";
+		char *perm_x = (prot & PMP_X) ? "X" : "-";
+		sbi_printf("PMP %u: Mode: %s, Permission: %s%s%s, "
+			"addr: 0x%lx, len: 0x%lx\n",
+			i, pmpmode, perm_r, perm_w, perm_x,
+			addr, 1UL << log2len);
+
+        // sbi_printf("PMP#%u: prot=0x%lx, addr=0x%lx, log2len=%lu\n",
+		// 	i, prot, addr, log2len);
     }
 
 	smp_mb();
@@ -155,6 +171,9 @@ void activate_lpmp(u64 eid)
 			index -= 2;
 		}
 	}
+
+	// debug
+	__pmp_dump();
 
 	flush_tlb(); // important!
 	smp_mb();
