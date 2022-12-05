@@ -85,7 +85,6 @@ static int copy_message(message_channel_t *channel, u64 eid)
 		sbi_debug("gap: 0x%lx, rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
 			gap, rx_paddr, rx_vaddr, tx_vaddr);
 		copy_from_user(rx_paddr, tx_vaddr, gap);
-		hexdump(rx_paddr, gap);
 	}
 	len -= gap;
 	rx_vaddr += gap;
