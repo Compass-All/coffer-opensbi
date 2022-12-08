@@ -13,6 +13,7 @@
 #include <sbi/ebi/eval.h>
 #include <sbi/sbi_list.h>
 #include <sbi/riscv_barrier.h>
+#include <util/console.h>
 
 // typedef struct {
 // 	paddr_t pa[NUM_REGIONS];
@@ -371,6 +372,11 @@ static void update_page_table(
  **/
 __unused static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
 {
+
+    sbi_warn("region_migration: %lu, "
+        "partition 0x%lx -> 0x%lx, count: %lu\n",
+        eid, src_idx, dst_idx, n);
+
     /**
      * 1. Copy and set owner
      * 2. Update satp if necessary
@@ -591,8 +597,8 @@ paddr_t alloc_partitions_for_enclave(
         panic("Out of Memory\n");
     }
 
-    show(number_of_partitions);
-    show(avail_count);
+    sbi_info("Allocating %lu partitions for enclave %lu, %lu partitions left\n",
+        number_of_partitions, eid, avail_count);
 
     if (eid == HOST_EID) {
         panic("Error: Not supporting alloction for host OS\n");
@@ -661,7 +667,7 @@ void addr_record(
 void clear_entire_pool()
 {
     stop_other_harts();
-    sbi_DEBUG("Cleaning\n");
+    sbi_warn("Cleaning\n");
     sbi_memset((void *)base, 0, POOL_SIZE);
     resume_other_harts();
 }

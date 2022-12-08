@@ -78,7 +78,6 @@ __unused void __pmp_dump(void)
 	unsigned int i;
     int rc;
     ulong prot, addr, log2len;
-    show(current_hartid());
 
 	smp_mb();
 
@@ -129,6 +128,7 @@ __unused void pmp_dump(void)
 void activate_lpmp(u64 eid)
 {
 	lock_region();
+	sbi_info("activating lpmp\n");
 
 	smp_mb();
 
@@ -173,6 +173,7 @@ void activate_lpmp(u64 eid)
 	}
 
 	// debug
+	sbi_debug("Dumping PMP configurations\n");
 	__pmp_dump();
 
 	flush_tlb(); // important!
