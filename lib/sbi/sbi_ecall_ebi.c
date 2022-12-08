@@ -38,6 +38,11 @@ static int sbi_ecall_ebi_handler(
     regs->mepc += 4;
 
     switch (funcid) {
+    case SBI_EXT_EBI_RESET:
+        sbi_debug("SBI_EXT_EBI_RESET\n");
+        ret = ebi_reset_handler(regs);
+        break;
+
     case SBI_EXT_EBI_CREATE:
         sbi_debug("SBI_EXT_EBI_CREATE\n");
         ret = ebi_create_handler(regs);

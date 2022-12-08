@@ -28,10 +28,13 @@
 
 EBI_DEFINE_IPI_EVENT(postboot_init)
 {
+    u64 eid = get_current_eid();
+    if (eid != HOST_EID)
+        return;
     sbi_debug("Hart #%u received ipi_ebi_postboot_init\n", current_hartid());
     // sbi_timer_set_delta(50000);
-    activate_lpmp(get_current_eid());
-	asm volatile("sfence.vma");
+    activate_lpmp(eid);
+	// asm volatile("sfence.vma");
 }
 
 EBI_DEFINE_IPI_EVENT(wait_for_compaction)

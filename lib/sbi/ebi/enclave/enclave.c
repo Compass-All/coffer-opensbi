@@ -70,6 +70,8 @@ typedef struct {
 	usize	umode_payload_size;
 } load_info_t;
 
+static u64 eid_count = 1;	// eid allocation
+
 static enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
 static enclave_desc_t		host_desc[NUM_CORES + 1];		// enclave descriptor for host
 static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
@@ -187,6 +189,17 @@ u8 get_enclave_status(u64 eid)
 //         ;
 // }
 
+static int get_alive_enclave_num()
+{
+	int avail_count = 0;
+	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
+		u8 status = get_enclave_status(i);
+		if (status == ENCLAVE_IDLE || status == ENCLAVE_RUN)
+			avail_count++;
+	}
+	return avail_count;
+}
+
 int dump_enclave_status()
 {
 	int active = 0;
@@ -279,7 +292,6 @@ static u64 allocate_free_eid()
 	// monotonic increasing eid allocateor
 	static spinlock_t eid_lock;
 	static int init = 0;
-	static u64 eid_count = 1;
 	u64 ret;
 
 	if (!init) {
@@ -543,13 +555,6 @@ static boot_info_t create_enclave()
 
 	init_timer(eid);
 
-	static u8 first_enclave = 1;
-	if (first_enclave) {
-		clear_entire_pool();
-		first_enclave = 0;
-		flush_tlb();
-	}
-
 	set_enclave_status(eid, ENCLAVE_INIT);
 	// atomic_add_return(&num_initializing, 1);
 
@@ -684,7 +689,7 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 
 	START_TIMER(creation, boot_info.eid);
 
-	sbi_DEBUG("Enclave%lu created\n", boot_info.eid);
+	sbi_info("Enclave%lu created\n", boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
 
@@ -717,7 +722,7 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 	if (current_eid != HOST_EID)
 		panic("Error: enclaves must be entered from host!\n");
 	show(current_hartid());
-	sbi_debug("Entering enclave %lu\n", eid);
+	sbi_info("Entering enclave %lu\n", eid);
 
 	load_info_t load_info = enter_enclave(
 		eid,
@@ -760,9 +765,9 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	enclave_switch(current_eid, HOST_EID, regs);
 
 	__unused enclave_context_t *ctx = get_context_by_eid(current_eid);
-	sbi_debug("Suspending enclave %lu, sepc = 0x%lx\n",
+	sbi_info("Suspending enclave %lu, sepc = 0x%lx\n",
 		current_eid, ctx->sepc);
-	sbi_debug("Resuming to host: 0x%lx\n", regs->mepc);
+	sbi_info("Resuming to host: 0x%lx\n", regs->mepc);
 
 	if (status == ENCLAVE_INIT) {
 		STOP_TIMER(creation, current_eid);
@@ -794,7 +799,7 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 
 	resume_enclave(eid);
 	enclave_switch(HOST_EID, eid, regs);
-	sbi_debug("Resuming enclave %lu\n", eid);
+	sbi_info("Resuming enclave %lu\n", eid);
 
 	regs->a0 = short_message;
 	show(short_message);
@@ -827,6 +832,34 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	STOP_TIMER(total, current_eid);
 
 	dump_timer(current_eid);
+
+	return 0;
+}
+
+int ebi_reset_handler(struct sbi_trap_regs* regs)
+{
+	u64 current_eid = get_current_eid();
+	int alive_count = get_alive_enclave_num();
+
+	// check whether caller is the host
+	if (current_eid != HOST_EID) {
+		sbi_error("Cannot reset system from enclaves\n");
+		return -1;
+	}
+
+	// check whether alive enclave count is zero
+	if (alive_count) {
+		sbi_error("Cannot reset system when there are alive enclaves\n");
+		return -1;
+	}
+
+	// reset EID resource
+	eid_count = 1;
+
+	// clean pool
+	clear_entire_pool();
+
+	flush_tlb();
 
 	return 0;
 }
