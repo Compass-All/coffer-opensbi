@@ -21,6 +21,7 @@
 #include <util/gnu_attribute.h>
 #include <util/register.h>
 #include <sbi/ebi/region.h>
+#include <sbi/riscv_fp.h>
 
 typedef struct {
 	u64	eid;
@@ -311,7 +312,7 @@ static u64 allocate_free_eid()
 
 static enclave_context_t get_init_context(u64 mepc)
 {
-	u64 mstatus = MSTATUS_FS
+	u64 mstatus = MSTATUS_FS_CLEAN
 		| (1UL << MSTATUS_MPP_SHIFT)	// mpp set to s mode
 		| MSTATUS_SIE
 		| MSTATUS_SUM;
@@ -324,7 +325,7 @@ static enclave_context_t get_init_context(u64 mepc)
 	// temporarily zero. need to be set for interrupt isolation
 	u64 mideleg = 0x222UL;
 
-	u64 sstatus = SSTATUS_FS;
+	u64 sstatus = SSTATUS_FS;	// fs = dirty
 
 	enclave_context_t init_context;
 
@@ -512,6 +513,36 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 	// dump_enclave_context(eid);
 }
 
+#define dump_float_reg(reg_name) do {		\
+	u64 reg_value;							\
+	asm volatile("fmv.x.d %0, " #reg_name "\n\t" : "=r"(reg_value));	\
+	sbi_DEBUG(#reg_name": 0x%lx\n", reg_value);	\
+} while (0)
+
+static void dump_all_float()
+{
+	sbi_INFO("start dump ----------\n");
+	dump_float_reg(fa0);
+	dump_float_reg(fa1);
+	dump_float_reg(fa2);
+	dump_float_reg(fa3);
+	dump_float_reg(fa4);
+	dump_float_reg(fa5);
+	dump_float_reg(fs1);
+	dump_float_reg(fs2);
+
+	sbi_INFO("testing new get function:\n");
+	dump_float_reg(f1);
+	u64 test_fp = GET_F64_REG_DIRECT(1);
+	LOG(test_fp);
+
+	sbi_INFO("testing new set function:\n");
+	SET_F64_REG_DIRECT(10, 0x11223344);
+	dump_float_reg(f10);
+
+	sbi_INFO("end dump ----------\n");
+}
+
 static void enclave_switch(
 	u64 last_eid,
 	u64 next_eid,
@@ -532,6 +563,9 @@ static void enclave_switch(
 		set_enclave_hartid(last_eid, HARTID_OFFLINE);
 	if (next_eid != HOST_EID)
 		set_enclave_hartid(next_eid, hart_id);
+
+	sbi_INFO("From %lu to %lu\n", last_eid, next_eid);
+	dump_all_float();
 
 	activate_lpmp(next_eid);
 	flush_tlb();
