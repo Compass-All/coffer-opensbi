@@ -58,6 +58,9 @@ typedef struct {
 
 	// general purpose registers
 	u64 regs[CTX_INDEX_MAX];
+
+	// floating point registers
+	u64 fprs[FPR_INDEX_MAX];
 } enclave_context_t;
 
 typedef struct {
@@ -350,6 +353,12 @@ static enclave_context_t get_init_context(u64 mepc)
 		sizeof(init_context.regs)
 	);
 
+	sbi_memset(
+		&init_context.fprs,
+		0,
+		sizeof(init_context.fprs)
+	);
+
 	return init_context;
 }
 
@@ -390,6 +399,26 @@ static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
 		context->regs,
 		EAPP_CTX_SIZE
 	);
+}
+
+/* Save float point registers
+Float point contexts are not saved on the stack since
+they are not used in M mode.
+
+TODO: optimize it with initial and clean status
+*/
+static void save_float_context(u64 eid)
+{
+	enclave_context_t *context = get_context_by_eid(eid);
+	for (int i = 0; i < FPR_INDEX_MAX; i++)
+		context->fprs[i] = GET_F64_REG_DIRECT(i);
+}
+
+static void restore_float_context(u64 eid)
+{
+	enclave_context_t *context = get_context_by_eid(eid);
+	for (int i = 0; i < FPR_INDEX_MAX; i++)
+		SET_F64_REG_DIRECT(i, context->fprs[i]);
 }
 
 static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
@@ -501,6 +530,7 @@ static void save_context(u64 eid, struct sbi_trap_regs *regs)
 {
 	save_umode_context(eid, regs);
 	save_csr_context(eid, regs);
+	save_float_context(eid);
 
 	// dump_enclave_context(eid);
 }
@@ -509,6 +539,7 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 {
 	restore_umode_context(eid, regs);
 	restore_csr_context(eid, regs);
+	restore_float_context(eid);
 
 	// dump_enclave_context(eid);
 }
