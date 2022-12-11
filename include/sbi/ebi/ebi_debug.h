@@ -22,8 +22,9 @@
 #define sbi_info(fmt, ...)
 #endif
 
-#define sbi_warn(fmt, ...) sbi_printf(KYEL "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_warn(fmt, ...) sbi_printf(BYEL "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 
+#define sbi_INFO(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 #define sbi_DEBUG(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 
 #define sbi_error(fmt, ...)                                         \
