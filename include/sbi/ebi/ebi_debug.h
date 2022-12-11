@@ -4,6 +4,8 @@
 #include <sbi/sbi_hart.h>
 #include <types.h>
 #include <util/gnu_attribute.h>
+#include <util/console.h>
+#include <sbi/ebi/enclave.h>
 #include <sbi/riscv_asm.h>
 
 #ifdef __SBI_DEBUG__
@@ -13,20 +15,25 @@
 #define EBI_EVAL
 
 #ifdef EBI_DEBUG
-#define sbi_debug(fmt, ...) sbi_printf("[Core %u][%s] " fmt, current_hartid(), __func__, ##__VA_ARGS__)
+#define sbi_debug(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_info(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 #else
 #define sbi_debug(fmt, ...)
+#define sbi_info(fmt, ...)
 #endif
 
-#define sbi_DEBUG(fmt, ...) sbi_printf("\033[1;33m[Core %u][%s] " fmt "\033[0m", current_hartid(), __func__, ##__VA_ARGS__)
+#define sbi_warn(fmt, ...) sbi_printf(BYEL "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 
-#define sbi_error(fmt, ...)                                     \
-    sbi_printf("\033[1;41m[%s ERROR] " fmt "\033[0m", __func__, \
+#define sbi_INFO(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_DEBUG(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+
+#define sbi_error(fmt, ...)                                         \
+    sbi_printf(KRED "[Core %u][Enclave %lu][%s] ERROR: " fmt RESET, \
+        current_hartid(), get_current_eid(), __func__,              \
         ##__VA_ARGS__)
 #define sbi_fatal(fmt, ...)                                         \
     do {                                                            \
-        sbi_printf("\033[0;41m[%s FATAL] " fmt "\033[0m", __func__, \
-            ##__VA_ARGS__);                                         \
+        sbi_error(fmt, ##__VA_ARGS__);                              \
         sbi_hart_hang();                                            \
     } while (0)
 
