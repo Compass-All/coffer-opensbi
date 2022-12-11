@@ -567,9 +567,9 @@ static void dump_all_float()
 	u64 test_fp = GET_F64_REG_DIRECT(1);
 	LOG(test_fp);
 
-	sbi_INFO("testing new set function:\n");
-	SET_F64_REG_DIRECT(10, 0x11223344);
-	dump_float_reg(f10);
+	// sbi_INFO("testing new set function:\n");
+	// SET_F64_REG_DIRECT(10, 0x11223344);
+	// dump_float_reg(f10);
 
 	sbi_INFO("end dump ----------\n");
 }
