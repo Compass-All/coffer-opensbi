@@ -667,7 +667,7 @@ void addr_record(
 void clear_entire_pool()
 {
     stop_other_harts();
-    sbi_warn("Cleaning\n");
+    sbi_warn("Cleaning: base = 0x%lx, size = 0x%lx\n", base, POOL_SIZE);
     sbi_memset((void *)base, 0, POOL_SIZE);
     resume_other_harts();
 }
