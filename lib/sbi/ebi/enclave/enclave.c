@@ -22,6 +22,7 @@
 #include <util/register.h>
 #include <sbi/ebi/region.h>
 #include <sbi/riscv_fp.h>
+#include <sbi/sbi_types.h>
 
 typedef struct {
 	u64	eid;
@@ -392,19 +393,31 @@ static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
 /* Save float point registers
 Float point contexts are not saved on the stack since
 they are not used in M mode.
-
-TODO: optimize it with initial and clean status
 */
 static void save_float_context(u64 eid)
 {
 	enclave_context_t *context = get_context_by_eid(eid);
+	if ((context->mstatus & MSTATUS_FS) == MSTATUS_FS_CLEAN)
+		return; // clean state, early return
+	else if (unlikely((context->mstatus & MSTATUS_FS) != MSTATUS_FS_DIRTY)) {
+		sbi_error("Invalid mstatus FS field\n"); // not dirty nor clean, error
+		panic("Stall\n");
+	}
+
+	// dirty state, save context
 	for (int i = 0; i < FPR_INDEX_MAX; i++)
 		context->fprs[i] = GET_F64_REG_DIRECT(i);
+	context->mstatus &= (~MSTATUS_FS);
+	context->mstatus |= MSTATUS_FS_CLEAN;
 }
 
 static void restore_float_context(u64 eid)
 {
 	enclave_context_t *context = get_context_by_eid(eid);
+	if (unlikely((context->mstatus & MSTATUS_FS) != MSTATUS_FS_CLEAN)) {
+		sbi_error("Invalid mstatus FS field\n"); // not clean, error
+		panic("Stall\n");
+	}
 	for (int i = 0; i < FPR_INDEX_MAX; i++)
 		SET_F64_REG_DIRECT(i, context->fprs[i]);
 }
