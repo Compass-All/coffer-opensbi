@@ -29,6 +29,7 @@ static int sbi_ecall_ebi_handler(
     int ret = 0;
     __unused u64 eid = get_current_eid();
     show(funcid);
+    show(get_current_mpp());
 
     if (unlikely(first_time)) {
         ipi_send_ebi_postboot_init(-1);

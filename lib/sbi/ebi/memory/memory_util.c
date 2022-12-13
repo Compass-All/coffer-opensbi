@@ -1,8 +1,10 @@
+#include "memory/page_table.h"
 #include <enclave/eid.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/memory_util.h>
 #include <sbi/sbi_unpriv.h>
 #include <util/gnu_attribute.h>
+#include <sbi/sbi_system.h>
 
 __unused static pte_t* get_pte(pte_t* root, uintptr_t va)
 {
@@ -25,6 +27,29 @@ __unused static pte_t* get_pte(pte_t* root, uintptr_t va)
         root = (pte_t*)((uintptr_t)tmp_entry->ppn << PAGE_SHIFT);
     }
     return NULL;
+}
+
+// TODO: can be optimized
+int copy_from_user_not_aligned(
+    paddr_t maddr,
+    vaddr_t uaddr,
+    usize size
+)
+{
+    __unused struct sbi_trap_info _;
+    while (size > 0) {
+        *(uint8_t*)maddr = sbi_load_u8((uint8_t*)uaddr, &_);
+        ++maddr;
+        ++uaddr;
+        --size;
+
+        if (_.cause) {
+            sbi_error("Copy failed at 0x%lx, cause = 0x%lx\n", maddr, _.cause);
+            panic("Stall\n");
+            return -1;
+        }
+    }
+    return 0;
 }
 
 int copy_from_user(
@@ -57,6 +82,7 @@ int copy_from_user(
         }
         if (_.cause) {
             sbi_error("Copy failed at 0x%lx, cause = 0x%lx\n", maddr, _.cause);
+            panic("Stall\n");
             return -1;
         }
     }
@@ -109,7 +135,7 @@ paddr_t get_pa(pte_t *table_root, vaddr_t va)
 {
 	struct walk_page_table_result result = walk_page_table(table_root, va);
 	if (result.level == (u8)-1) {
-		sbi_printf("VA 0x%lx not valid\n", va);
+		sbi_warn("VA 0x%lx not valid\n", va);
 		return 0UL;
 	}
 	u8 level = result.level;

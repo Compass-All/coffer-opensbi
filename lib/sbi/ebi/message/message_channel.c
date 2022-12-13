@@ -1,4 +1,5 @@
 #include "memory/memory.h"
+#include "util/register.h"
 #include <types.h>
 #include <sbi/ebi/message_channel.h>
 #include <sbi/ebi/enclave.h>
@@ -9,6 +10,8 @@
 #include <sbi/riscv_asm.h>
 #include <memory/page_table.h>
 #include <enclave/eid.h>
+#include <sbi/riscv_encoding.h>
+#include <sbi/sbi_unpriv.h>
 
 typedef struct {
 	vaddr_t tx_vaddr;
@@ -65,9 +68,12 @@ static void start_message_channel(
 	channel->status		= MESSAGE_CHANNEL_INUSE;
 }
 
-static int copy_message(message_channel_t *channel, u64 eid)
+static int copy_message(message_channel_t *channel, u64 rx_eid)
 {
-	u64 satp = get_enclave_satp(eid);
+	show(rx_eid);
+    show(get_current_mpp());
+
+	u64 satp = get_enclave_satp(rx_eid);
 	pte_t *page_table_root = (pte_t *) ((satp << 20) >> 8);
 	if (satp == 0)
 		panic("Message can only be copied when MMU is on\n");
@@ -82,9 +88,10 @@ static int copy_message(message_channel_t *channel, u64 eid)
 		gap = len;
 	if (gap) {
 		rx_paddr = get_pa(page_table_root, rx_vaddr);
-		sbi_debug("gap: 0x%lx, rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
+		sbi_debug("gap: 0x%lx, "
+			"rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
 			gap, rx_paddr, rx_vaddr, tx_vaddr);
-		copy_from_user(rx_paddr, tx_vaddr, gap);
+		copy_from_user_not_aligned(rx_paddr, tx_vaddr, gap);
 	}
 	len -= gap;
 	rx_vaddr += gap;
@@ -99,7 +106,7 @@ static int copy_message(message_channel_t *channel, u64 eid)
 		rx_paddr = get_pa(page_table_root, rx_vaddr);
 		sbi_debug("copy page: rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
 			rx_paddr, rx_vaddr, tx_vaddr);
-		copy_from_user(rx_paddr, tx_vaddr, PAGE_SIZE);
+		copy_from_user_not_aligned(rx_paddr, tx_vaddr, PAGE_SIZE);
 		len -= PAGE_SIZE;
 		rx_vaddr += PAGE_SIZE;
 		tx_vaddr += PAGE_SIZE;
@@ -109,7 +116,7 @@ static int copy_message(message_channel_t *channel, u64 eid)
 		rx_paddr = get_pa(page_table_root, rx_vaddr);
 		sbi_debug("copy rest: len: 0x%lx, rx_paddr = 0x%lx, rx_vaddr = 0x%lx, tx_vaddr = 0x%lx\n",
 			len, rx_paddr, rx_vaddr, tx_vaddr);
-		copy_from_user(rx_paddr, tx_vaddr, len);
+		copy_from_user_not_aligned(rx_paddr, tx_vaddr, len);
 	}
 
 	return 0;
@@ -213,7 +220,9 @@ int ebi_send_message_handler(struct sbi_trap_regs* regs)
 
 	u64 current_eid = get_current_eid();
 
+    show(get_current_mpp());
 	START_TIMER(message, current_eid);
+    show(get_current_mpp());
 
 	u8 type;
 	if (current_eid == HOST_EID) {
