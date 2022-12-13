@@ -93,14 +93,15 @@ void sbi_timer_event_start(u64 next_event)
 
 	if ((eid == HOST_EID && count[HOST_EID] % 10000 == 0)
 	|| (eid != HOST_EID && count[eid] % 100 == 0)) {
-		sbi_debug("Enclave%lu setting next event: %lu "
-			"(timecmp: %lu\t%lu\t%lu\t%lu)\n",
-			eid, next_event,
-			sifive_mtimecmp[1],
-			sifive_mtimecmp[2],
-			sifive_mtimecmp[3],
-			sifive_mtimecmp[4]
-		);;
+		// sbi_debug("Enclave%lu setting next event: %lu "
+		// 	"(timecmp: %lu\t%lu\t%lu\t%lu)\n",
+		// 	eid, next_event,
+		// 	sifive_mtimecmp[1],
+		// 	sifive_mtimecmp[2],
+		// 	sifive_mtimecmp[3],
+		// 	sifive_mtimecmp[4]
+		// );
+		;
 	}
 	count[eid]++;
 
