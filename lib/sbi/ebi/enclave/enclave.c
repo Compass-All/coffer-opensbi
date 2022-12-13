@@ -167,6 +167,12 @@ void set_enclave_satp(u64 eid, u64 satp_value)
 	context->satp = satp_value;
 }
 
+u64 get_current_mpp()
+{
+	u64 mstatus = csr_read(CSR_MSTATUS);
+	return (mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
+}
+
 u8 get_enclave_status(u64 eid)
 {
 	u8 status;
@@ -553,26 +559,14 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 
 static void dump_all_float()
 {
-	sbi_INFO("start dump ----------\n");
+	sbi_info("start dump ----------\n");
 	dump_float_reg(fa0);
 	dump_float_reg(fa1);
 	dump_float_reg(fa2);
 	dump_float_reg(fa3);
 	dump_float_reg(fa4);
 	dump_float_reg(fa5);
-	dump_float_reg(fs1);
-	dump_float_reg(fs2);
-
-	sbi_INFO("testing new get function:\n");
-	dump_float_reg(f1);
-	u64 test_fp = GET_F64_REG_DIRECT(1);
-	LOG(test_fp);
-
-	// sbi_INFO("testing new set function:\n");
-	// SET_F64_REG_DIRECT(10, 0x11223344);
-	// dump_float_reg(f10);
-
-	sbi_INFO("end dump ----------\n");
+	sbi_info("end dump ----------\n");
 }
 
 static void enclave_switch(
@@ -596,7 +590,7 @@ static void enclave_switch(
 	if (next_eid != HOST_EID)
 		set_enclave_hartid(next_eid, hart_id);
 
-	sbi_INFO("From %lu to %lu\n", last_eid, next_eid);
+	sbi_info("From %lu to %lu\n", last_eid, next_eid);
 	dump_all_float();
 
 	activate_lpmp(next_eid);
