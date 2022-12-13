@@ -554,7 +554,7 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 #define dump_float_reg(reg_name) do {		\
 	u64 reg_value;							\
 	asm volatile("fmv.x.d %0, " #reg_name "\n\t" : "=r"(reg_value));	\
-	sbi_DEBUG(#reg_name": 0x%lx\n", reg_value);	\
+	sbi_debug(#reg_name": 0x%lx\n", reg_value);	\
 } while (0)
 
 static void dump_all_float()
