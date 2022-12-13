@@ -16,8 +16,8 @@ typedef struct {
 #define EXT_TIMER(name) extern eval_timer_t timer_##name[NUM_ENCLAVE]
 
 #define INIT_TIMER(name, eid) timer_##name[eid].last = 0UL; timer_##name[eid].time = 0UL;
-#define START_TIMER(name, eid) timer_##name[eid].last = csr_read(CSR_TIME);
-#define STOP_TIMER(name, eid) timer_##name[eid].time += (csr_read(CSR_TIME) - timer_##name[eid].last);
+#define START_TIMER(name, eid) timer_##name[eid].last = csr_read(CSR_MCYCLE);
+#define STOP_TIMER(name, eid) timer_##name[eid].time += (csr_read(CSR_MCYCLE) - timer_##name[eid].last);
 
 #define GET_TIMER_VALUE(name, eid) timer_##name[eid].time
 
