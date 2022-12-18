@@ -82,9 +82,9 @@
 
 	/* TODO(change the lds, to insert our drivers) */
 	
-	.drvbase :
+	.emod_manager :
 	{
-		*(.drvbase)
+		*(.emod_manager)
 	}
 /* 
 	.drvconsole :

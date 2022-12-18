@@ -768,7 +768,7 @@ fw_fdt_bin:
 #endif
 #endif
 
-  .section ".drvbase","a",@progbits
+  .section ".emod_manager","a",@progbits
 
 .align 19
 
