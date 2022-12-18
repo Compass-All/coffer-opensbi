@@ -276,20 +276,22 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         START_TIMER(lpmp, eid);
 
         // PMP Fault
-        pa = get_pa(get_pt_root(), mtval);
+        void *pt_root = get_pt_root();
+        pa = pt_root ? get_pa(pt_root, mtval) : mtval;
         match_device_for_enclave(eid, pa);
         rc = enclave_hit_region(eid, pa);
         activate_lpmp(eid);
         if (rc) {
             pmp_dump();
-            LOG(get_pt_root());
+            LOG(pt_root);
             LOG(pa);
         }
         if (eid == 0UL) {
             LOG(mtval);
-            LOG(get_pt_root());
+            LOG(pt_root);
             LOG(pa);
-            panic("Error: host should not access this pa\n");
+            sbi_error("Error: host should not access this pa\n");
+            goto trap_error;
         }
 
         STOP_TIMER(lpmp, eid);

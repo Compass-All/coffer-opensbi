@@ -34,7 +34,8 @@ int init_sm()
         return rc;
     }
 
-    sbi_debug("enclaves init successfully!\n");
+    sbi_INFO("enclaves init successfully!\n");
+    sbi_INFO("support enclave max num: %d\n", NUM_ENCLAVE);
 
 	return 0;
 }
