@@ -38,8 +38,8 @@
 
 static void sbi_boot_print_banner(struct sbi_scratch* scratch)
 {
-    if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
-        return;
+    // if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
+        // return;
 
 #ifdef OPENSBI_VERSION_GIT
     sbi_printf("\nOpenSBI %s\n", OPENSBI_VERSION_GIT);
@@ -56,8 +56,8 @@ static void sbi_boot_print_general(struct sbi_scratch* scratch)
     char str[128];
     const struct sbi_platform* plat = sbi_platform_ptr(scratch);
 
-    if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
-        return;
+    // if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
+        // return;
 
     /* Platform details */
     sbi_printf("Platform Name             : %s\n",
@@ -80,8 +80,8 @@ static void sbi_boot_print_general(struct sbi_scratch* scratch)
 
 static void sbi_boot_print_domains(struct sbi_scratch* scratch)
 {
-    if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
-        return;
+    // if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
+    //     return;
 
     /* Domain details */
     sbi_domain_dump_all("      ");
@@ -93,8 +93,8 @@ static void sbi_boot_print_hart(struct sbi_scratch* scratch, u32 hartid)
     char str[128];
     const struct sbi_domain* dom = sbi_domain_thishart_ptr();
 
-    if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
-        return;
+    // if (scratch->options & SBI_SCRATCH_NO_BOOT_PRINTS)
+    //     return;
 
     /* Determine MISA XLEN and MISA string */
     xlen = misa_xlen();
