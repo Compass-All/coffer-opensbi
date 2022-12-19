@@ -5,7 +5,7 @@
 #include <sbi/sbi_list.h>
 #include <util/gnu_attribute.h>
 
-#define NUM_ENCLAVE		1025
+#define NUM_ENCLAVE		2049
 #define NUM_CORES		8
 
 void init_enclave_desc();
@@ -29,6 +29,7 @@ u64 get_enclave_sepc(u64 eid);
 int dump_enclave_status();
 u64 get_enclave_satp(u64 eid);
 void set_enclave_satp(u64 eid, u64 satp_value);
+u64 get_current_mpp();
 u64 get_current_eid(void);
 u8 get_enclave_status(u64 eid);
 void wait_for_init_enclaves(void);
