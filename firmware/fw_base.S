@@ -774,7 +774,11 @@ fw_fdt_bin:
 
   .globl _base_start, _base_end
 _base_start:
-  .incbin "../build/emodules/emod_manager/emod_manager.bin"
+#ifdef EMOD_MANAGER_BIN
+  .incbin EMOD_MANAGER_BIN
+#else
+#error "EMOD_MANAGER_BIN not defined"
+#endif
 _base_end:
 
 /*
