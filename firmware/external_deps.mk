@@ -12,3 +12,7 @@ $(platform_build_dir)/firmware/fw_jump.o: $(FW_FDT_PATH)
 $(platform_build_dir)/firmware/fw_payload.o: $(FW_FDT_PATH)
 
 $(platform_build_dir)/firmware/fw_payload.o: $(FW_PAYLOAD_PATH_FINAL)
+
+$(platform_build_dir)/firmware/fw_dynamic.o: $(EMOD_MANAGER_BIN)
+$(platform_build_dir)/firmware/fw_jump.o: $(EMOD_MANAGER_BIN)
+$(platform_build_dir)/firmware/fw_payload.o: $(EMOD_MANAGER_BIN)
