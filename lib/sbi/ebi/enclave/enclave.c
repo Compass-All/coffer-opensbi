@@ -622,11 +622,11 @@ static boot_info_t create_enclave()
 		flush_tlb();
 	}
 
+	START_TIMER(creation, eid);
+
 	set_enclave_status(eid, ENCLAVE_INIT);
-	// atomic_add_return(&num_initializing, 1);
 
 	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL);
-	// show(enclave_pa_start);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
 
@@ -661,11 +661,6 @@ static load_info_t enter_enclave(
 		show(status);
 		panic("Error: Enclave not in idle state!\n");
 	}
-
-	// show(argc);
-	// show(argv);
-	// show(umode_payload_host_va);
-	// show(umode_payload_size);
 
 	usize number_of_partitions = 
 		PARTITION_UP(umode_payload_size) / PARTITION_SIZE;
@@ -735,7 +730,6 @@ static void exit_enclave(u64 eid)
 	clear_device(eid);
 
 	set_enclave_status(eid, ENCLAVE_FREE);
-	// sbi_printf("\033[1;32m[exit_enclave] Enc#%lu EXIT@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\033[0m\n", eid);
 }
 
 u64 get_enclave_sepc(u64 eid)
@@ -753,8 +747,6 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 
 	boot_info_t boot_info = create_enclave();
 	show(boot_info.eid);
-
-	START_TIMER(creation, boot_info.eid);
 
 	sbi_DEBUG("Enclave%lu created\n", boot_info.eid);
 
@@ -798,19 +790,12 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 		umode_payload_host_va,
 		umode_payload_host_size
 	);
-	// show(load_info.umode_payload_pa_start);
-	// show(load_info.umode_payload_size);
 
 	enclave_switch(HOST_EID, eid, regs);
 
 	regs->a0 = load_info.umode_payload_pa_start;
 	regs->a1 = load_info.umode_payload_size;
 	regs->a2 = argc;
-
-	// show(regs->a0);
-	// show(regs->a1);
-	// show(regs->a2);
-	// pmp_dump();
 
 	return 0;
 }
@@ -839,7 +824,6 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	if (status == ENCLAVE_INIT) {
 		STOP_TIMER(creation, current_eid);
 		regs->a0 = current_eid;
-		// atomic_sub_return(&num_initializing, 1); // check this
 	} else {
 		regs->a0 = short_message;
 	}
@@ -897,8 +881,6 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 
 	STOP_TIMER(clean_up, current_eid);
 	STOP_TIMER(total, current_eid);
-
-	dump_timer(current_eid);
 
 	return 0;
 }

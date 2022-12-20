@@ -10,6 +10,8 @@ typedef struct {
 	u64 last;
 } eval_timer_t;
 
+typedef u64 s_timer_t;
+
 // ---------------
 
 #define DEF_TIMER(name) eval_timer_t timer_##name[NUM_ENCLAVE]
@@ -21,6 +23,10 @@ typedef struct {
 
 #define GET_TIMER_VALUE(name, eid) timer_##name[eid].time
 
+#define DEF_S_TIMER(name) s_timer_t s_timer_##name[NUM_ENCLAVE]
+#define EXT_S_TIMER(name) extern s_timer_t s_timer_##name[NUM_ENCLAVE]
+#define SET_S_TIMER(name, eid, val) s_timer_##name[eid] = (val)
+#define GET_S_TIMER(name, eid) (s_timer_##name[eid])
 
 #define DEF_COUNTER(name) u64 count_##name[NUM_ENCLAVE]
 #define EXT_COUNTER(name) extern u64 count_##name[NUM_ENCLAVE]
@@ -53,6 +59,10 @@ EXT_TIMER(creation);
 EXT_TIMER(execution);
 EXT_TIMER(clean_up);
 EXT_TIMER(total);
+
+EXT_S_TIMER(interrupt);
+EXT_S_TIMER(syscall);
+EXT_S_TIMER(emodule);
 
 EXT_COUNTER(lpmp);
 EXT_COUNTER(mem_migration);

@@ -5,7 +5,13 @@
 #include <sbi/sbi_trap.h>
 #include <util/gnu_attribute.h>
 
+#if defined __QEMU__
+#define POOL_SIZE   0x40000000UL
+#elif defined __UNMATCHED__
 #define POOL_SIZE   0x200000000UL
+#else
+#error "Unknown Platform"
+#endif
 #define NUM_PARTITIONS (POOL_SIZE / PARTITION_SIZE)
 
 usize get_pool_base();

@@ -173,7 +173,7 @@ void activate_lpmp(u64 eid)
 	}
 
 	// debug
-	__pmp_dump();
+	// __pmp_dump();
 
 	flush_tlb(); // important!
 	smp_mb();
