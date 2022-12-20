@@ -48,7 +48,8 @@ typedef u64 s_timer_t;
 
 // ---------------
 
-__unused void init_timer();
+void init_timer();
+u64 get_timer(u64 eid, u64 timer);
 __unused void dump_timer(u64 eid);
 
 EXT_TIMER(mem_alloc);

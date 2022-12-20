@@ -81,7 +81,8 @@ static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th n
 static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 static spinlock_t 			hartid_table_lock;
-// static atomic_t				num_initializing;				// number of initializing enclaves
+static u64 					eid_count = 1;
+static spinlock_t 			eid_lock;
 
 __unused static void *memcpy(void *dest, const void *src, size_t count)
 {
@@ -262,6 +263,22 @@ static void set_enclave_hartid(u64 eid, int hartid)
 	spin_unlock(&enclave_desc[eid].lock);	
 }
 
+void reset_coffer()
+{
+	spin_lock(&eid_lock);
+	eid_count = 1;
+	spin_unlock(&eid_lock);
+}
+
+u64 get_eid_count()
+{
+	u64 ret;
+	spin_lock(&eid_lock);
+	ret = eid_count;
+	spin_unlock(&eid_lock);
+	return ret;
+}
+
 // return 0 if not found
 static u64 allocate_free_eid()
 {
@@ -288,9 +305,7 @@ static u64 allocate_free_eid()
 
 	// ----
 	// monotonic increasing eid allocateor
-	static spinlock_t eid_lock;
 	static int init = 0;
-	static u64 eid_count = 1;
 	u64 ret;
 
 	if (!init) {
@@ -302,8 +317,10 @@ static u64 allocate_free_eid()
 	ret = eid_count++;
 	spin_unlock(&eid_lock);
 	
-	if (eid_count > NUM_ENCLAVE)
-		panic("Out of EID resource\n");
+	if (eid_count > NUM_ENCLAVE) {
+		sbi_warn("EID reset\n");
+		reset_coffer();
+	}
 
 	return ret;
 }
@@ -723,7 +740,7 @@ static void resume_enclave(u64 eid)
 static void exit_enclave(u64 eid)
 {
 	// debug
-	dump_region_list(eid);
+	// dump_region_list(eid);
 
 	// free and clear enclave partitions
 	enclave_memory_clear(eid);
@@ -748,7 +765,7 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 	boot_info_t boot_info = create_enclave();
 	show(boot_info.eid);
 
-	sbi_DEBUG("Enclave%lu created\n", boot_info.eid);
+	sbi_debug("Enclave%lu created\n", boot_info.eid);
 
 	enclave_switch(HOST_EID, boot_info.eid, regs);
 

@@ -1,3 +1,4 @@
+#include "enclave/eid.h"
 #include <sbi/ebi/ebi_debug.h>
 #include <ebi_ecall.h>
 #include <sbi/riscv_asm.h>
@@ -127,12 +128,26 @@ static int sbi_ecall_ebi_handler(
         SET_S_TIMER(emodule, eid, regs->a2);
         break;
 
+    case SBI_EXT_EVAL_GET_TIMER:
+        if (eid != HOST_EID)
+            panic("Cannot get timer in enclaves\n");
+        regs->a0 = get_timer(regs->a0, regs->a1);
+        break;
+
     case SBI_EXT_EBI_GET_EID:
         regs->a0 = (u64)get_current_eid();
         break;
     
     case SBI_EXT_EBI_GET_HARTID:
         regs->a0 = (u64)current_hartid();
+        break;
+
+    case SBI_EXT_GET_EID_COUND:
+        regs->a0 = get_eid_count();
+        break;
+
+    case SBI_EXT_EBI_RESET:
+        reset_coffer();
         break;
 
 	default:

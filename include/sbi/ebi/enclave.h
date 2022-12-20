@@ -39,4 +39,6 @@ void set_enclave_satp(u64 eid, u64 satp_value);
 u64 get_current_mpp();
 u64 get_current_eid(void);
 u8 get_enclave_status(u64 eid);
+void reset_coffer();
+u64 get_eid_count();
 void wait_for_init_enclaves(void);
