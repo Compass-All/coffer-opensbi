@@ -5,8 +5,14 @@
 #include <sbi/sbi_list.h>
 #include <util/gnu_attribute.h>
 
+#if defined __QEMU__
+#define NUM_ENCLAVE		1025
+#elif defined __UNMATCHED__
 #define NUM_ENCLAVE		2049
-#define NUM_CORES		8
+#else
+#error "Unknown Platform"
+#endif 
+#define NUM_CORES	4
 
 void init_enclave_desc();
 bool ebi_is_called();
