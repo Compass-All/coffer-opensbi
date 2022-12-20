@@ -9,6 +9,7 @@
 #define NUM_CORES		8
 
 void init_enclave_desc();
+bool ebi_is_called();
 
 // u64 get_eid_by_entry(struct sbi_dlist *entry);
 // u64 get_hartid_by_entry(struct sbi_dlist *entry);

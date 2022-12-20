@@ -17,6 +17,13 @@
 #include <sbi/ebi/region.h>
 #include <sbi/ebi/eval.h>
 
+static bool ebi_called = false;
+
+bool ebi_is_called()
+{
+    return ebi_called;
+}
+
 static int sbi_ecall_ebi_handler(
     unsigned long           extid,
     unsigned long           funcid,
@@ -25,15 +32,14 @@ static int sbi_ecall_ebi_handler(
     struct sbi_trap_info*   out_trap
 )
 {
-    static bool first_time = true;
     int ret = 0;
     __unused u64 eid = get_current_eid();
     show(funcid);
     show(get_current_mpp());
 
-    if (unlikely(first_time)) {
+    if (unlikely(!ebi_is_called())) {
         ipi_send_ebi_postboot_init(-1);
-        first_time = false;
+        ebi_called = true;
     }
 
     regs->mepc += 4;

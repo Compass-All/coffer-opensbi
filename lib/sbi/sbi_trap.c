@@ -7,6 +7,8 @@
  *   Anup Patel <anup.patel@wdc.com>
  */
 
+#include <sbi/sbi_types.h>
+#include <enclave/eid.h>
 #include <sbi/ebi/iomngr.h>
 #include <sbi/riscv_asm.h>
 #include <sbi/riscv_encoding.h>
@@ -202,6 +204,42 @@ int sbi_trap_redirect(struct sbi_trap_regs* regs,
     return 0;
 }
 
+static int pmp_fault_handler(u64 eid, u64 mtval)
+{
+    START_TIMER(lpmp, eid);
+
+    void *pt_root = get_pt_root();
+    paddr_t pa = pt_root ? get_pa(pt_root, mtval) : mtval;
+
+    int ret = -1; 
+    if (unlikely(!ebi_is_called())) {
+        sbi_error("Access fault before Coffer initialized\n");
+        LOG(pa);
+        pmp_dump();
+        return ret;
+    }
+    
+    match_device_for_enclave(eid, pa);
+    ret = enclave_hit_region(eid, pa);
+    activate_lpmp(eid);
+    if (ret) {
+        pmp_dump();
+        LOG(pt_root);
+        LOG(pa);
+    }
+    if (eid == HOST_EID) {
+        LOG(mtval);
+        LOG(pt_root);
+        LOG(pa);
+        // sbi_error("Error: host should not access this pa\n");
+        panic("Error: host should not access this pa\n");
+    }
+
+    STOP_TIMER(lpmp, eid);
+
+    return ret;
+}
+
 /**
  * Handle trap/interrupt
  *
@@ -225,8 +263,7 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     ulong mcause = csr_read(CSR_MCAUSE);
     ulong mtval = csr_read(CSR_MTVAL), mtval2 = 0, mtinst = 0;
     struct sbi_trap_info trap;
-    __unused paddr_t pa;
-    __unused usize eid = get_current_eid();
+    usize eid = get_current_eid();
 
     if (misa_extension('H')) {
         mtval2 = csr_read(CSR_MTVAL2);
@@ -272,30 +309,7 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
     case CAUSE_LOAD_ACCESS:
     case CAUSE_STORE_ACCESS:
         msg = "access fault (PMP)";
-
-        START_TIMER(lpmp, eid);
-
-        // PMP Fault
-        void *pt_root = get_pt_root();
-        pa = pt_root ? get_pa(pt_root, mtval) : mtval;
-        match_device_for_enclave(eid, pa);
-        rc = enclave_hit_region(eid, pa);
-        activate_lpmp(eid);
-        if (rc) {
-            pmp_dump();
-            LOG(pt_root);
-            LOG(pa);
-        }
-        if (eid == 0UL) {
-            LOG(mtval);
-            LOG(pt_root);
-            LOG(pa);
-            sbi_error("Error: host should not access this pa\n");
-            goto trap_error;
-        }
-
-        STOP_TIMER(lpmp, eid);
-
+        rc = pmp_fault_handler(eid, mtval);
         break;
     default:
         /* If the trap came from S or U mode, redirect it there */
