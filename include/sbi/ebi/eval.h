@@ -14,8 +14,8 @@ typedef u64 s_timer_t;
 
 // ---------------
 
-#define DEF_TIMER(name) eval_timer_t timer_##name[NUM_ENCLAVE]
-#define EXT_TIMER(name) extern eval_timer_t timer_##name[NUM_ENCLAVE]
+#define DEF_TIMER(name) eval_timer_t timer_##name[NUM_ENCLAVE + 1]
+#define EXT_TIMER(name) extern eval_timer_t timer_##name[NUM_ENCLAVE + 1]
 
 #define INIT_TIMER(name, eid) timer_##name[eid].last = 0UL; timer_##name[eid].time = 0UL;
 #define START_TIMER(name, eid) timer_##name[eid].last = csr_read(CSR_MCYCLE);
@@ -23,13 +23,13 @@ typedef u64 s_timer_t;
 
 #define GET_TIMER_VALUE(name, eid) timer_##name[eid].time
 
-#define DEF_S_TIMER(name) s_timer_t s_timer_##name[NUM_ENCLAVE]
-#define EXT_S_TIMER(name) extern s_timer_t s_timer_##name[NUM_ENCLAVE]
+#define DEF_S_TIMER(name) s_timer_t s_timer_##name[NUM_ENCLAVE + 1]
+#define EXT_S_TIMER(name) extern s_timer_t s_timer_##name[NUM_ENCLAVE + 1]
 #define SET_S_TIMER(name, eid, val) s_timer_##name[eid] = (val)
 #define GET_S_TIMER(name, eid) (s_timer_##name[eid])
 
-#define DEF_COUNTER(name) u64 count_##name[NUM_ENCLAVE]
-#define EXT_COUNTER(name) extern u64 count_##name[NUM_ENCLAVE]
+#define DEF_COUNTER(name) u64 count_##name[NUM_ENCLAVE + 1]
+#define EXT_COUNTER(name) extern u64 count_##name[NUM_ENCLAVE + 1]
 
 #define INIT_COUNTER(name, eid) count_##name[eid] = 0;
 #define ADD_COUNTER(name, eid) count_##name[eid]++;

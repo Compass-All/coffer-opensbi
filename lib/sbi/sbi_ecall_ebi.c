@@ -141,6 +141,17 @@ static int sbi_ecall_ebi_handler(
     case SBI_EXT_EBI_GET_HARTID:
         regs->a0 = (u64)current_hartid();
         break;
+    
+    case SBI_EXT_EBI_GET_ALIVE_COUNT:
+        regs->a0 = (u64)get_alive_count();
+        break;
+
+    case SBI_EXT_EBI_GET_STATUS:
+        if (regs->a0 == 0 && regs->a0 > NUM_ENCLAVE)
+            regs->a0 = 0;
+        else 
+            regs->a0 = (u64)get_enclave_status(regs->a0);
+        break;
 
     case SBI_EXT_GET_EID_COUND:
         regs->a0 = get_eid_count();

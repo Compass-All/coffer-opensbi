@@ -225,6 +225,17 @@ int dump_enclave_status()
 	return active;
 }
 
+u64 get_alive_count()
+{
+	u64 alive_count = 0;
+	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
+		u8 status = get_enclave_status(i);
+		if (status == ENCLAVE_IDLE || status == ENCLAVE_RUN)
+			alive_count++;
+	}
+	return alive_count;
+}
+
 static void set_enclave_status(u64 eid, u8 status)
 {
 	if (eid == HOST_EID)
