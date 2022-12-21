@@ -1,3 +1,4 @@
+#include "message/short_message.h"
 #include <enclave/eid.h>
 #include <memory/memory.h>
 #include <sbi/ebi/ebi_debug.h>
@@ -329,8 +330,8 @@ static u64 allocate_free_eid()
 	spin_unlock(&eid_lock);
 	
 	if (eid_count > NUM_ENCLAVE) {
-		sbi_warn("EID reset\n");
-		reset_coffer();
+		sbi_warn("Failed. Please reset eid\n");
+		return HOST_EID;
 	}
 
 	return ret;
@@ -636,8 +637,13 @@ static boot_info_t create_enclave()
 	usize	smode_payload_size;
 	enclave_context_t *context;
 
-	if (eid == 0)
-		panic("no free enclave!\n");
+	if (eid == HOST_EID) {
+		return (boot_info_t) {
+			.eid = HOST_EID,
+			.smode_payload_pa_start = 0UL,
+			.smode_payload_size = 0UL
+		};
+	}
 
 	show(eid);
 
@@ -683,12 +689,6 @@ static load_info_t enter_enclave(
 	paddr_t umode_payload_pa_start;
 	paddr_t umode_arg_addr;
 	struct sbi_trap_info dummy_trap;
-
-	u8 status;
-	if ( (status = get_enclave_status(eid)) != ENCLAVE_IDLE ) {
-		show(status);
-		panic("Error: Enclave not in idle state!\n");
-	}
 
 	usize number_of_partitions = 
 		PARTITION_UP(umode_payload_size) / PARTITION_SIZE;
@@ -774,6 +774,9 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 		panic("Error: enclaves must be created from host!\n");
 
 	boot_info_t boot_info = create_enclave();
+	if (boot_info.eid == HOST_EID) {
+		return -1;
+	}
 	show(boot_info.eid);
 
 	sbi_debug("Enclave%lu created\n", boot_info.eid);
@@ -806,10 +809,19 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 
 	u64 current_eid = get_current_eid();
 
-	if (current_eid != HOST_EID)
-		panic("Error: enclaves must be entered from host!\n");
+	if (current_eid != HOST_EID) {
+		sbi_error("Error: enclaves must be entered from host!\n");
+		return -1;
+	}
 	show(current_hartid());
 	sbi_debug("Entering enclave %lu\n", eid);
+
+	u8 status;
+	if ( (status = get_enclave_status(eid)) != ENCLAVE_IDLE ) {
+		show(status);
+		sbi_error("Error: Enclave not in idle state!\n");
+		return -1;
+	}
 
 	load_info_t load_info = enter_enclave(
 		eid,
@@ -873,7 +885,9 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	u8 status = get_enclave_status(eid);
 	if (status != ENCLAVE_IDLE) {
 		show(status);
-		panic("Error: Enclave not idle!\n");
+		sbi_error("Error: Enclave not idle!\n");
+		regs->a0 = EXIT_ENCLAVE;
+		return -1;
 	}
 
 	resume_enclave(eid);
