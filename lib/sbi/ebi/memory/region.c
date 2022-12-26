@@ -10,7 +10,7 @@
 #include <sbi/riscv_barrier.h>
 #include <sbi/ebi/pmp.h>
 
-#define NUM_MAX_REGION	NUM_PARTITIONS
+#define NUM_MAX_REGION	(NUM_PARTITIONS + 2 * NUM_ENCLAVE)
 #define PHYS_MEM_START	0x80000000UL
 #define PHYS_MEM_END	-1UL
 
