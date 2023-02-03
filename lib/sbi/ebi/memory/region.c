@@ -1,3 +1,4 @@
+#include <sbi/sbi_string.h>
 #include <sbi/ebi/region.h>
 #include <types.h>
 #include <sbi/ebi/partition_pool.h>
@@ -243,6 +244,14 @@ void region_init()
 
 	enclave_add_region(HOST_EID, PHYS_MEM_START, size_left);
 	enclave_add_region(HOST_EID, get_pool_base() + POOL_SIZE, size_right);
+}
+
+void region_reset()
+{
+	sbi_memset(regions, 0, sizeof(regions));
+	sbi_memset(enclave_regions, 0, sizeof(enclave_regions));
+
+	region_init();
 }
 
 __unused void __dump_region_list(u64 eid)
