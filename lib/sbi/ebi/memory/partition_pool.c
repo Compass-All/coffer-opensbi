@@ -38,9 +38,6 @@ static usize avail_count = NUM_PARTITIONS;
 static paddr_t emod_manager_start_pa_ptr_table[NUM_ENCLAVE + 1];
 static paddr_t umode_pool_pa_aligned_ptr_table[NUM_ENCLAVE + 1];
 
-#define IDX_TO_PA(idx) ((paddr_t)(base + ((usize)(idx) << PARTITION_SHIFT)))
-#define PA_TO_IDX(pa) ((usize)((paddr_t)(pa) - base) >> PARTITION_SHIFT)
-
 usize get_pool_base()
 {
     return base;

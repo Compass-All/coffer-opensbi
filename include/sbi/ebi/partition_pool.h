@@ -14,6 +14,9 @@
 #endif
 #define NUM_PARTITIONS (POOL_SIZE / PARTITION_SIZE)
 
+#define IDX_TO_PA(idx) ((paddr_t)(get_pool_base() + ((usize)(idx) << PARTITION_SHIFT)))
+#define PA_TO_IDX(pa) ((usize)((paddr_t)(pa) - get_pool_base()) >> PARTITION_SHIFT)
+
 usize get_pool_base();
 void enclave_memory_clear(u64 eid);
 void wait_for_compaction(void);
