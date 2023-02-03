@@ -267,7 +267,10 @@ __unused void __dump_region_list(u64 eid)
 		return;
 	}
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		sbi_printf("\tRegion %d: pa = 0x%lx, size = 0x%lx\n", i, cur->pa, cur->size);
+		sbi_printf("\tRegion %d: pa = 0x%lx(%lu), size = 0x%lx(%lu)\n",
+			i,
+			cur->pa, PA_TO_IDX(cur->pa),
+			cur->size, cur->size >> PARTITION_SHIFT);
 
 		i++;
 		size += cur->size;
