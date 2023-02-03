@@ -34,6 +34,7 @@ void __enclave_remove_region(u64 eid, paddr_t pa);
 int enclave_hit_region(u64 eid, paddr_t pa);
 void enclave_free_regions(u64 eid);
 void region_init();
+void region_reset();
 
 __unused void __dump_region_list(u64 eid);
 __unused void dump_region_list(u64 eid);
