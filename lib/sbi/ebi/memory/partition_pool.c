@@ -506,7 +506,7 @@ void wait_for_compaction(void)
     // region_update_permission(eid);
 }
 
-int try_region_migration(u64 eid)
+int __try_region_migration(u64 eid)
 {
     START_TIMER(mem_migration, eid);
 
@@ -518,8 +518,6 @@ int try_region_migration(u64 eid)
 
     show(smallest_info.pa);
     show(smallest_info.size);
-
-    acquire_partition_pool();
 
     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
         if (cur->pa == smallest_info.pa || !is_in_pool(cur->pa)) {
@@ -553,10 +551,17 @@ int try_region_migration(u64 eid)
 // __dump_region_list(eid);
     }
 
-    release_partition_pool();
-
     STOP_TIMER(mem_migration, eid);
 
+    return ret;
+}
+
+int try_region_migration(u64 eid)
+{
+    int ret;
+    acquire_partition_pool();
+    ret = __try_region_migration(eid);
+    release_partition_pool();
     return ret;
 }
 
