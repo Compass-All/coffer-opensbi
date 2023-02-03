@@ -84,6 +84,7 @@ static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 static spinlock_t 			hartid_table_lock;
 static u64 					eid_count = 1;
 static spinlock_t 			eid_lock;
+static atomic_t				num_initializing;
 
 __unused static void *memcpy(void *dest, const void *src, size_t count)
 {
@@ -115,7 +116,7 @@ void init_enclave_desc()
 		SPIN_LOCK_INIT(&host_desc[i].lock);
 	}
 
-	// ATOMIC_INIT(&num_initializing, 0);
+	ATOMIC_INIT(&num_initializing, 0);
 	SPIN_LOCK_INIT(&hartid_table_lock);
 }
 
@@ -191,14 +192,14 @@ u8 get_enclave_status(u64 eid)
 	return status;
 }
 
-// void wait_for_init_enclaves(void)
-// {
-//     u64 eid = get_current_eid();
-//     long count = (enclave_desc[eid].status == ENCLAVE_INIT) ? 1 : 0;
+void wait_for_init_enclaves(void)
+{
+    u64 eid = get_current_eid();
+    long count = (enclave_desc[eid].status == ENCLAVE_INIT) ? 1 : 0;
 
-//     while (atomic_read(&num_initializing) != count)
-//         ;
-// }
+    while (atomic_read(&num_initializing) != count)
+        ;
+}
 
 int dump_enclave_status()
 {
@@ -620,7 +621,7 @@ static void enclave_switch(
 		set_enclave_hartid(next_eid, hart_id);
 
 	sbi_info("From %lu to %lu\n", last_eid, next_eid);
-	dump_all_float();
+	// dump_all_float();
 
 	activate_lpmp(next_eid);
 	flush_tlb();
@@ -659,6 +660,7 @@ static boot_info_t create_enclave()
 	START_TIMER(creation, eid);
 
 	set_enclave_status(eid, ENCLAVE_INIT);
+	atomic_add_return(&num_initializing, 1);
 
 	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL);
 
@@ -863,6 +865,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 
 	if (status == ENCLAVE_INIT) {
 		STOP_TIMER(creation, current_eid);
+		atomic_sub_return(&num_initializing, 1);
 		regs->a0 = current_eid;
 	} else {
 		regs->a0 = short_message;

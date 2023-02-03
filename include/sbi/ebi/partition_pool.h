@@ -5,6 +5,8 @@
 #include <sbi/sbi_trap.h>
 #include <util/gnu_attribute.h>
 
+#define COMPACTION
+
 #if defined __QEMU__
 #define POOL_SIZE   0x40000000UL
 #elif defined __UNMATCHED__
