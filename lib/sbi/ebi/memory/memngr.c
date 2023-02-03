@@ -10,6 +10,8 @@ int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 	usize number_of_partitions = regs->a1;
 
 	u64 current_eid = get_current_eid();
+	sbi_debug("Enclave %lu allocates %lu partitions\n",
+		current_eid, number_of_partitions);
 
 	if (current_eid == HOST_EID)
 		panic("Error: host memory allocation currently not supported\n");
