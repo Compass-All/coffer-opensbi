@@ -586,7 +586,7 @@ static void restore_context(u64 eid, struct sbi_trap_regs *regs)
 	sbi_debug(#reg_name": 0x%lx\n", reg_value);	\
 } while (0)
 
-static void dump_all_float()
+__unused static void dump_all_float()
 {
 	sbi_info("start dump ----------\n");
 	dump_float_reg(fa0);
