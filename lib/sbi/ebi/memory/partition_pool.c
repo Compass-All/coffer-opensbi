@@ -1,3 +1,4 @@
+#include "sbi/riscv_asm.h"
 #include <enclave/eid.h>
 #include <memory/page_table.h>
 #include <sbi/ebi/ebi_debug.h>
@@ -22,7 +23,7 @@
 
 // static region_t mem_regions[NUM_ENCLAVE + 1];
 
-static spinlock_t memory_pool_lock, compaction_lock;
+static spinlock_t memory_pool_lock, compaction_lock, allocation_lock;
 
 #ifdef __QEMU__
 static const paddr_t base = 0x240000000UL; // TODO tmp
@@ -245,11 +246,10 @@ static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
 
     if (on_core_eid == eid)
         csr_write(CSR_SATP, satp_value);
-    else
-        set_enclave_satp(eid, satp_value);
+    set_enclave_satp(eid, satp_value);
 
-    sbi_debug("new page table root addr: 0x%lx\n", pt_root_addr);
-    sbi_debug("satp updated: enclave %lu, new satp_value: 0x%lx\n",
+    sbi_info("new page table root addr: 0x%lx\n", pt_root_addr);
+    sbi_info("satp updated: enclave %lu, new satp_value: 0x%lx\n",
         eid, satp_value);
 
     return pt_root_addr;
@@ -273,10 +273,16 @@ static void update_addr_record(u64 eid, paddr_t src_pa, usize size, usize pa_dif
         umode_pool_pa_aligned_ptr += pa_diff;
     }
     if (is_in_range(emod_manager_start_pa, src_pa, size)) {
-        *(volatile u8 *)emod_manager_start_pa_ptr += pa_diff;
+        *(volatile u64 *)emod_manager_start_pa_ptr += pa_diff;
     }
     if (is_in_range(umode_pool_pa_aligned, src_pa, size)) {
-        *(volatile u8 *)umode_pool_pa_aligned_ptr += pa_diff;
+        sbi_debug("Before: umode_pool_pa_aligned: 0x%lx (at 0x%lx)\n",
+            *(volatile u64 *)umode_pool_pa_aligned_ptr,
+            umode_pool_pa_aligned_ptr);
+        *(volatile u64 *)umode_pool_pa_aligned_ptr += pa_diff;
+        sbi_debug("After: umode_pool_pa_aligned: 0x%lx (at 0x%lx)\n",
+            *(volatile u64 *)umode_pool_pa_aligned_ptr,
+            umode_pool_pa_aligned_ptr);
     }
 }
 
@@ -393,6 +399,8 @@ __unused static void region_migration(u64 eid, usize src_idx, usize dst_idx, usi
 
     sbi_memset((void *)src_pa, 0, size);
     update_partition_ownership(src_idx, src_idx + n, -1);
+
+    flush_tlb();
 }
 
 // mem_region update
@@ -424,9 +432,7 @@ static void partition_swap(usize x, usize y)
         // tmp partition cleared afterwards
     }
 
-    sbi_debug("%lu and %lu swapped\n", x, y);
-    dump_partition_ownership();
-    dump_region();
+    sbi_INFO("%lu and %lu swapped\n", x, y);
 }
 
 static void memory_compaction(void)
@@ -436,7 +442,7 @@ static void memory_compaction(void)
 
     dump_region();
     dump_partition_ownership();
-    sbi_info("Enclave %lu triggers compaction\n", get_current_eid());
+    sbi_debug("Enclave %lu triggers compaction\n", get_current_eid());
     sbi_warn("STOP THE WORLD!\n");
 
     // force the first partition to be used by some enclave
@@ -581,6 +587,9 @@ paddr_t alloc_partitions_for_enclave(
     usize ret_idx;
     enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
+    u64 hartid_mask = 1UL << current_hartid();
+
+    sbi_INFO("Allocating %lu partitions\n", number_of_partitions);
 
     if (number_of_partitions > avail_count) {
         dump_partition_ownership();
@@ -638,13 +647,17 @@ retry:
 
     // compaction
     if (!compacted) {
-        sbi_debug("try compacting the memory pool\n");
         wait_for_init_enclaves();
+        sbi_INFO("try compacting the memory pool\n");
+        if (spin_lock_check(&compaction_lock)) {
+            sbi_INFO("Compaction lock is already taken\n");
+        }
         spin_lock(&compaction_lock);
-        ipi_send_ebi_wait_for_compaction(-1);
+        ipi_send_ebi_wait_for_compaction(-1 & ~(hartid_mask));
         memory_compaction();
         spin_unlock(&compaction_lock);
         flush_tlb();
+        sbi_INFO("Compaction done. lock released\n");
         compacted = true;
         goto retry;
     } else {
@@ -662,6 +675,7 @@ fail_return:
 alloc_return:
     avail_count -= number_of_partitions;
     flush_tlb();
+    spin_unlock(&compaction_lock);
     unlock_region();
     release_partition_pool();
     return IDX_TO_PA(ret_idx);
@@ -768,9 +782,30 @@ int init_partition_pool(void)
     sbi_memset(enclave_partition_pool, -1, sizeof(enclave_partition_pool));
     SPIN_LOCK_INIT(&memory_pool_lock);
     SPIN_LOCK_INIT(&compaction_lock);
+    SPIN_LOCK_INIT(&allocation_lock);
 
     region_init();
     return 0;
+}
+
+void acquire_compaction_lock()
+{
+    spin_lock(&compaction_lock);
+}
+
+void release_compaction_lock()
+{
+    spin_unlock(&compaction_lock);
+}
+
+void acquire_allocation_lock()
+{
+    spin_lock(&allocation_lock);
+}
+
+void release_allocation_lock()
+{
+    spin_unlock(&allocation_lock);
 }
 
 __unused void stop_other_harts()

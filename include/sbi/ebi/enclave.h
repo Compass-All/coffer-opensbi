@@ -34,6 +34,7 @@ __unused void DUMP_enclave_context(u64 eid);
 
 u64 get_enclave_sepc(u64 eid);
 int dump_enclave_status();
+u64 get_init_count();
 u64 get_alive_count();
 u64 get_enclave_satp(u64 eid);
 void set_enclave_satp(u64 eid, u64 satp_value);

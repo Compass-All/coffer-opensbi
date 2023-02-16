@@ -248,6 +248,7 @@ void region_init()
 
 void region_reset()
 {
+	sbi_debug("Rebuild region information\n");
 	sbi_memset(regions, 0, sizeof(regions));
 	sbi_memset(enclave_regions, 0, sizeof(enclave_regions));
 

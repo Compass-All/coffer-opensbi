@@ -8,7 +8,7 @@
 #define COMPACTION
 
 #if defined __QEMU__
-#define POOL_SIZE   0x40000000UL
+#define POOL_SIZE   0x200000000UL
 #elif defined __UNMATCHED__
 #define POOL_SIZE   0x200000000UL
 #else
@@ -30,6 +30,10 @@ void addr_record(paddr_t emod_manager_start_pa_ptr,
 int init_partition_pool(void);
 void clear_entire_pool();
 int is_in_pool(paddr_t pa);
+void acquire_compaction_lock();
+void release_compaction_lock();
+void acquire_allocation_lock();
+void release_allocation_lock();
 
 __unused void stop_other_harts();
 __unused void resume_other_harts();

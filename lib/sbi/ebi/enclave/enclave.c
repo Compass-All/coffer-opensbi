@@ -194,9 +194,8 @@ u8 get_enclave_status(u64 eid)
 
 void wait_for_init_enclaves(void)
 {
-    u64 eid = get_current_eid();
-    long count = (enclave_desc[eid].status == ENCLAVE_INIT) ? 1 : 0;
-
+	u64 count = get_init_count();
+	sbi_INFO("Under initialization: %lu\n", count);
     while (atomic_read(&num_initializing) != count)
         ;
 }
@@ -225,6 +224,17 @@ int dump_enclave_status()
 	}
 	sbi_printf("Alive: %u\n", alive_count);
 	return active;
+}
+
+u64 get_init_count()
+{
+	u64 init_count = 0;
+	for (u64 i = 1; i <= NUM_ENCLAVE; i++) {
+		u8 status = get_enclave_status(i);
+		if (status == ENCLAVE_INIT)
+			init_count++;
+	}
+	return init_count;
 }
 
 u64 get_alive_count()

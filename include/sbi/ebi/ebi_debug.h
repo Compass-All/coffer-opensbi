@@ -24,7 +24,7 @@
 
 #define sbi_warn(fmt, ...) sbi_printf(BYEL "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 
-#define sbi_INFO(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_INFO(fmt, ...) sbi_printf(KBLU "[%lu][Core %u][Enclave %lu][%s] " fmt RESET, csr_read(CSR_CYCLE), current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 #define sbi_DEBUG(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
 
 #define sbi_error(fmt, ...)                                         \
@@ -46,6 +46,6 @@
 // #define restore_intr(v) csr_write(CSR_MSTATUS, v)
 #define restore_intr(v) csr_swap(CSR_MIE, v)
 #define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
-#define LOG(v)  sbi_printf("[Core %u][%s] " #v "\t=\t0x%lx\n", current_hartid(), __func__, (u64)(v));
+#define LOG(v)  sbi_printf("[Core %u][Enclave %lu][%s] " #v "\t=\t0x%lx\n", current_hartid(), get_current_eid(), __func__, (u64)(v));
 
 __unused void hexdump(paddr_t addr, usize len);

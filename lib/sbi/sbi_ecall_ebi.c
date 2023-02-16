@@ -83,6 +83,16 @@ static int sbi_ecall_ebi_handler(
         ret = ebi_addr_record_handler(regs);
         break;
 
+    case SBI_EXT_EBI_ACQUIRE_COMPACTION:
+        acquire_allocation_lock();
+        sbi_debug("SBI_EXT_EBI_ACQUIRE_COMPACTION\n");
+        break;
+
+    case SBI_EXT_EBI_RELEASE_COMPACTION:
+        release_allocation_lock();
+        sbi_debug("SBI_EXT_EBI_RELEASE_COMPACTION\n");
+        break;
+
     case SBI_EXT_EBI_LISTEN_MESSAGE:
         sbi_debug("SBI_EXT_EBI_LISTEN_MESSAGE\n");
         ret = ebi_listen_message_handler(regs);

@@ -1,3 +1,4 @@
+#include "sbi/riscv_locks.h"
 #include <enclave/eid.h>
 #include <memory/page_table.h>
 #include <sbi/ebi/ebi_debug.h>
@@ -36,9 +37,17 @@ EBI_DEFINE_IPI_EVENT(postboot_init)
 
 EBI_DEFINE_IPI_EVENT(wait_for_compaction)
 {
-    // sbi_DEBUG("waiting\n");
+    sbi_INFO("waiting for compaction\n");
+    sbi_INFO("mepc = 0x%lx\n", csr_read(CSR_MEPC));
     wait_for_compaction();
-    // sbi_DEBUG("wait done\n");
+
+    u64 eid = get_current_eid();
+    if (eid != HOST_EID)
+        csr_write(CSR_SATP, get_enclave_satp(eid));
+    activate_lpmp(eid);
+
+    flush_tlb();
+    sbi_INFO("Resume after compaction\n");
 }
 
 EBI_DEFINE_IPI_EVENT(update_pmp)
