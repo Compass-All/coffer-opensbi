@@ -291,6 +291,8 @@ void reset_coffer()
 	spin_lock(&eid_lock);
 	eid_count = 1;
 	spin_unlock(&eid_lock);
+
+	init_partition_pool();
 }
 
 u64 get_eid_count()
