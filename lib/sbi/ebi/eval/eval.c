@@ -12,6 +12,7 @@ DEF_TIMER(clean_up);
 DEF_TIMER(message);
 DEF_TIMER(mem_alloc);
 DEF_TIMER(lpmp);
+DEF_TIMER(compaction);
 DEF_TIMER(mem_migration);
 DEF_TIMER(total);
 DEF_S_TIMER(interrupt);
@@ -19,6 +20,7 @@ DEF_S_TIMER(syscall);
 DEF_S_TIMER(emodule);
 DEF_COUNTER(lpmp);
 DEF_COUNTER(mem_migration);
+DEF_COUNTER(compaction);
 
 u64 get_timer(u64 eid, u64 timer)
 {
@@ -42,6 +44,9 @@ u64 get_timer(u64 eid, u64 timer)
 	case TIMER_LPMP:
 		ret = GET_TIMER_VALUE(lpmp, eid);
 		break;
+	case TIMER_COMPACTION:
+		ret = GET_TIMER_VALUE(compaction, eid);
+		break;
 	case TIMER_MEM_MIGRATION:
 		ret = GET_TIMER_VALUE(mem_migration, eid);
 		break;
@@ -60,6 +65,9 @@ u64 get_timer(u64 eid, u64 timer)
 	case COUNT_LPMP:
 		ret = GET_COUNTER_VALUE(lpmp, eid);
 		break;
+	case COUNT_COMPACTION:
+		ret = GET_COUNTER_VALUE(compaction, eid);
+		break;
 	case COUNT_MEM_MIGRATION:
 		ret = GET_COUNTER_VALUE(mem_migration, eid);
 		break;
@@ -74,6 +82,7 @@ void init_timer(u64 eid)
 {
 	INIT_TIMER(mem_alloc, eid);
 	INIT_TIMER(lpmp, eid);
+	INIT_TIMER(compaction, eid);
 	INIT_TIMER(mem_migration, eid);
 	INIT_TIMER(message, eid);
 	INIT_TIMER(execution, eid);
@@ -83,6 +92,7 @@ void init_timer(u64 eid)
 
 	INIT_COUNTER(lpmp, eid);
 	INIT_COUNTER(mem_migration, eid);
+	INIT_COUNTER(compaction, eid);
 }
 
 __unused void dump_timer(u64 eid)

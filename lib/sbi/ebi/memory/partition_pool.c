@@ -432,7 +432,7 @@ static void partition_swap(usize x, usize y)
         // tmp partition cleared afterwards
     }
 
-    sbi_INFO("%lu and %lu swapped\n", x, y);
+    sbi_info("%lu and %lu swapped\n", x, y);
 }
 
 static void memory_compaction(void)
@@ -440,8 +440,8 @@ static void memory_compaction(void)
     u64 owner_eid;
     usize i, j;
 
-    dump_region();
-    dump_partition_ownership();
+    // dump_region();
+    // dump_partition_ownership();
     sbi_debug("Enclave %lu triggers compaction\n", get_current_eid());
     sbi_warn("STOP THE WORLD!\n");
 
@@ -492,8 +492,8 @@ static void memory_compaction(void)
 
     sbi_info("compaction done\n");
     sbi_warn("RESUME THE WORLD!\n");
-    dump_partition_ownership();
-    dump_region();
+    // dump_partition_ownership();
+    // dump_region();
 }
 
 void wait_for_compaction(void)
@@ -654,7 +654,9 @@ retry:
         }
         spin_lock(&compaction_lock);
         ipi_send_ebi_wait_for_compaction(-1 & ~(hartid_mask));
+        START_TIMER(compaction, eid);
         memory_compaction();
+        STOP_TIMER(compaction, eid);
         spin_unlock(&compaction_lock);
         flush_tlb();
         sbi_INFO("Compaction done. lock released\n");

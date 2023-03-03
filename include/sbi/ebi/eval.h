@@ -54,6 +54,7 @@ __unused void dump_timer(u64 eid);
 
 EXT_TIMER(mem_alloc);
 EXT_TIMER(lpmp);
+EXT_TIMER(compaction);
 EXT_TIMER(mem_migration);
 EXT_TIMER(message);
 EXT_TIMER(creation);
@@ -67,3 +68,4 @@ EXT_S_TIMER(emodule);
 
 EXT_COUNTER(lpmp);
 EXT_COUNTER(mem_migration);
+EXT_COUNTER(compaction);
