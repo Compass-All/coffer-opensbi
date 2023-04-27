@@ -55,7 +55,7 @@ region_info_t get_smallest_region(u64 eid)
 	region_t *cur;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		if (!is_in_pool(cur->pa))
+		if (!is_in_pool(cur->pa)) // skip MMIO region
 			continue;
 
 		if (cur->size < min) {
@@ -122,6 +122,8 @@ static int __enclave_expand_region(u64 eid, paddr_t pa, usize size)
 			start = pa;
 		} else if (cur->pa + cur->size == pa) { // right adjacent
 			start = cur->pa;
+		} else if (cur->pa == pa && cur->size == size) {
+			return 0; // MMIO device
 		}
 
 		if (start != -1UL) {
