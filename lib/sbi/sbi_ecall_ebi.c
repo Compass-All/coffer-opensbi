@@ -113,6 +113,7 @@ static int sbi_ecall_ebi_handler(
     case SBI_EXT_EBI_DEBUG_DUMP_PMP:
     	// stop_other_harts();
         __pmp_dump();
+        sbi_printf("medeleg = 0x%lx\n", csr_read(CSR_MEDELEG));
         // resume_other_harts();
         break;
 
@@ -120,6 +121,13 @@ static int sbi_ecall_ebi_handler(
         // stop_other_harts();
         dump_region();
         // resume_other_harts();
+        break;
+
+    case SBI_EXT_EBI_DEBUG_UNMATCHED_ACC_FAULT:
+        sbi_printf("access fault from S mode\n");
+        __pmp_dump();
+        dump_region_list(eid);
+        pmp_fault_handler(eid, regs->a0);
         break;
 
     case SBI_EXT_EVAL_SET_S_TIMER:

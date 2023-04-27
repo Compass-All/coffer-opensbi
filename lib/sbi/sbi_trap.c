@@ -204,7 +204,7 @@ int sbi_trap_redirect(struct sbi_trap_regs* regs,
     return 0;
 }
 
-static int pmp_fault_handler(u64 eid, u64 mtval)
+int pmp_fault_handler(u64 eid, u64 mtval)
 {
     START_TIMER(lpmp, eid);
 
@@ -218,14 +218,18 @@ static int pmp_fault_handler(u64 eid, u64 mtval)
         pmp_dump();
         return ret;
     }
+
+    // sbi_printf("Enclave %lu hit pa 0x%lx\n", eid, pa);
     
     match_device_for_enclave(eid, pa);
     ret = enclave_hit_region(eid, pa);
     activate_lpmp(eid);
     if (ret) {
         pmp_dump();
+        LOG(eid);
         LOG(pt_root);
         LOG(pa);
+        sbi_error("Error: enclave should not access this pa\n");
     }
     if (eid == HOST_EID) {
         LOG(mtval);
@@ -313,6 +317,9 @@ void sbi_trap_handler(struct sbi_trap_regs* regs)
         break;
     default:
         /* If the trap came from S or U mode, redirect it there */
+        if (trap.cause == 0x5) {
+            sbi_printf("redirecting access error\n");
+        }
         trap.epc = regs->mepc;
         trap.cause = mcause;
         trap.tval = mtval;
