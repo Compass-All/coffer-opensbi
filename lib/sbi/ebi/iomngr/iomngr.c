@@ -159,7 +159,6 @@ device_t uart = {
 #error "unknown platform"
 #endif
     .size = 0x1000,
-    .sharable = true,
 };
 
 device_t timer = {
@@ -175,10 +174,35 @@ device_t timer = {
 #endif
 };
 
-#define NUM_DEV 2
+// TODO: Size from config file
+device_t pcie_ecam = {
+#if defined __QEMU__
+    .pa_start = 0x30000000,
+    .size = 0x10000000,
+#elif defined __UNMATCHED__
+    .pa_start = 0,
+    .size = 0,
+#else
+#error "unknown platform"
+#endif
+};
+
+device_t pcie_pio = {
+#if defined __QEMU__
+    .pa_start = 0x3000000,
+    .size = 0x10000,
+#elif defined __UNMATCHED__
+    .pa_start = 0,
+    .size = 0,
+#else
+#error "unknown platform"
+#endif
+};
+
+#define NUM_DEV 4
 static device_t *dev_list[NUM_DEV] = {
     // &test, 
-    &uart, &timer
+    &uart, &timer, &pcie_ecam, &pcie_pio
 };
 //////       //////
 
