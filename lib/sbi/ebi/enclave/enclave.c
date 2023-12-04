@@ -109,7 +109,7 @@ void init_enclave_desc()
 
 	for (u64 i = 0; i < NUM_CORES; i++) {
 		host_desc[i] = (enclave_desc_t) {
-			.eid 	= i,
+			.eid 	= HOST_EID,
 			.hartid = i
 		};
 		SPIN_LOCK_INIT(&host_desc[i].lock);
