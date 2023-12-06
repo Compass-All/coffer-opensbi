@@ -1,4 +1,11 @@
+#include "sbi/sbi_system.h"
 #include <sbi/ebi/ebi_debug.h>
+
+__unused void sbi_assert(u64 val, char *assert_msg)
+{
+	if (!val)
+		panic(assert_msg);
+}
 
 // debug
 __unused void hexdump(paddr_t addr, usize len)

@@ -82,7 +82,7 @@ EBI_DEFINE_IPI_EVENT(log_pc)
         LOG(satp);
         LOG(stvec);
 
-        DUMP_enclave_context(eid);
+        // DUMP_enclave_context(eid);
         dumped = 1;
     }
 }

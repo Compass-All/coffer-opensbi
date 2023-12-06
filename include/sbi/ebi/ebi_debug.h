@@ -14,18 +14,20 @@
 
 #define EBI_EVAL
 
+#define LOG_PREFIX "[Core %u][E%luT%lu][%s] "
+
 #ifdef EBI_DEBUG
-#define sbi_debug(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
-#define sbi_info(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_debug(fmt, ...) sbi_printf(KWHT LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(),  __func__, ##__VA_ARGS__)
+#define sbi_info(fmt, ...) sbi_printf(KBLU LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(), __func__, ##__VA_ARGS__)
 #else
 #define sbi_debug(fmt, ...)
 #define sbi_info(fmt, ...)
 #endif
 
-#define sbi_warn(fmt, ...) sbi_printf(BYEL "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_warn(fmt, ...) sbi_printf(BYEL LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(), __func__, ##__VA_ARGS__)
 
-#define sbi_INFO(fmt, ...) sbi_printf(KBLU "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
-#define sbi_DEBUG(fmt, ...) sbi_printf(KWHT "[Core %u][Enclave %lu][%s] " fmt RESET, current_hartid(), get_current_eid(), __func__, ##__VA_ARGS__)
+#define sbi_INFO(fmt, ...) sbi_printf(KBLU LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(),  get_current_tid(), __func__, ##__VA_ARGS__)
+#define sbi_DEBUG(fmt, ...) sbi_printf(KWHT LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(),  get_current_tid(), __func__, ##__VA_ARGS__)
 
 #define sbi_error(fmt, ...)                                         \
     sbi_printf(KRED "[Core %u][Enclave %lu][%s] ERROR: " fmt RESET, \
@@ -47,5 +49,8 @@
 #define restore_intr(v) csr_swap(CSR_MIE, v)
 #define show(v) sbi_debug(#v "\t=\t0x%lx\n", (u64)(v));
 #define LOG(v)  sbi_printf("[Core %u][%s] " #v "\t=\t0x%lx\n", current_hartid(), __func__, (u64)(v));
+
+#define ASSERT(x, msg) sbi_assert(x, msg)
+__unused void sbi_assert(u64 val, char *assert_msg);
 
 __unused void hexdump(paddr_t addr, usize len);

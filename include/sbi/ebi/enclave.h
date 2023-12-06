@@ -6,13 +6,15 @@
 #include <util/gnu_attribute.h>
 
 #if defined __QEMU__
-#define NUM_ENCLAVE		1025
+// #define NUM_ENCLAVE		1025
+#define NUM_ENCLAVE     33
 #elif defined __UNMATCHED__
 #define NUM_ENCLAVE		2049
 #else
 #error "Unknown Platform"
 #endif 
 #define NUM_CORES	4
+#define MAX_THREADS  32 // must be less than or equal to XLEN (bitmap limit)
 
 void init_enclave_desc();
 bool ebi_is_called();
@@ -30,15 +32,18 @@ int ebi_exit_handler(struct sbi_trap_regs* regs);
 int ebi_sm_halt(struct sbi_trap_regs* regs);
 int ebi_sm_resume(struct sbi_trap_regs* regs);
 
-__unused void DUMP_enclave_context(u64 eid);
+int sys_clone_tmp_handler(struct sbi_trap_regs* regs);
 
-u64 get_enclave_sepc(u64 eid);
+__unused void DUMP_enclave_context(u64 eid, u64 tid);
+
+u64 get_enclave_sepc(u64 eid, u64 tid);
 int dump_enclave_status();
 u64 get_alive_count();
 u64 get_enclave_satp(u64 eid);
-void set_enclave_satp(u64 eid, u64 satp_value);
+// void set_enclave_satp(u64 eid, u64 satp_value);
 u64 get_current_mpp();
 u64 get_current_eid(void);
+u64 get_current_tid(void);
 u8 get_enclave_status(u64 eid);
 void reset_coffer();
 u64 get_eid_count();

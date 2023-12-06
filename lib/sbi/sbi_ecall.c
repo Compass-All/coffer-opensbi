@@ -7,6 +7,8 @@
  *   Anup Patel <anup.patel@wdc.com>
  */
 
+#include "enclave/eid.h"
+#include "sbi/ebi/enclave.h"
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/sbi_console.h>
 #include <sbi/sbi_ecall.h>
@@ -113,6 +115,15 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
     ulong prev_mode = (regs->mstatus & MSTATUS_MPP) >> MSTATUS_MPP_SHIFT;
     if (prev_mode == PRV_U && extension_id != SBI_EXT_EBI) {
         // The U-mode ecall is a system call if a7 is not SBI_EXT_EBI
+
+        u64 eid = get_current_eid();
+        // intercept threading-related syscalls
+        if (eid != HOST_EID && extension_id == 220) {
+            ret = sys_clone_tmp_handler(regs);
+            goto out;
+        }
+
+        // set trap struct
         trap.epc = regs->mepc;
         trap.cause = csr_read(CSR_MCAUSE);
         trap.tval = csr_read(CSR_MTVAL);
@@ -131,6 +142,7 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
         ret = SBI_ENOTSUPP;
     }
 
+out:
     if (ret == SBI_ETRAP) {
         trap.epc = regs->mepc;
         sbi_trap_redirect(regs, &trap);
@@ -151,7 +163,7 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
          */
 
         regs->mepc += 4;
-        if (extension_id != SBI_EXT_EBI) {
+        if (extension_id != SBI_EXT_EBI && extension_id != 220) { // todo: should be a list
             regs->a0 = ret;
             if (!is_0_1_spec)
                 regs->a1 = out_val;

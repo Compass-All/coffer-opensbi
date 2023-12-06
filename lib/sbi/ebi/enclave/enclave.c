@@ -1,4 +1,7 @@
 #include "message/short_message.h"
+#include "sbi/sbi_bitmap.h"
+#include "sbi/sbi_bitops.h"
+#include <assert.h>
 #include <enclave/eid.h>
 #include <memory/memory.h>
 #include <sbi/ebi/ebi_debug.h>
@@ -34,6 +37,10 @@ typedef struct {
 #define ENCLAVE_IDLE	3	// suspended
 	u8	status;
 
+	u64 online_threads; 	// bitmap of on-core threads
+	u64 alive_threads; 		// bitmap of alive threads
+	u64 thread_count;
+
 #define HARTID_OFFLINE	-1
 	int	hartid;
 	spinlock_t lock;
@@ -67,6 +74,7 @@ typedef struct {
 
 typedef struct {
 	u64		eid;
+	u64		tid;
 	paddr_t smode_payload_pa_start;
 	usize	smode_payload_size;
 } boot_info_t;
@@ -78,10 +86,12 @@ typedef struct {
 
 static enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
 static enclave_desc_t		host_desc[NUM_CORES + 1];		// enclave descriptor for host
-static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1];	// enclave context. 0th not used
+static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1][MAX_THREADS];	// enclave context. 0th not used
 static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
-static spinlock_t 			hartid_table_lock;
+static u64					hartid_to_tid[NUM_CORES];		// a table of tid
+static spinlock_t 			eid_table_lock;
+static spinlock_t 			tid_table_lock;
 static u64 					eid_count = 1;
 static spinlock_t 			eid_lock;
 
@@ -102,6 +112,9 @@ void init_enclave_desc()
 		enclave_desc[i] = (enclave_desc_t) {
 			.eid 	= i,
 			.status = ENCLAVE_FREE,
+			.alive_threads = 0UL,
+			.online_threads = 0UL,
+			.thread_count = 0UL,
 			.hartid = HARTID_OFFLINE
 		};
 		SPIN_LOCK_INIT(&enclave_desc[i].lock);
@@ -116,10 +129,11 @@ void init_enclave_desc()
 	}
 
 	// ATOMIC_INIT(&num_initializing, 0);
-	SPIN_LOCK_INIT(&hartid_table_lock);
+	SPIN_LOCK_INIT(&eid_table_lock);
+	SPIN_LOCK_INIT(&tid_table_lock);
 }
 
-static enclave_context_t *get_context_by_eid(u64 eid)
+static enclave_context_t *get_context_by_eid_tid(u64 eid, u64 tid)
 {
 	if (eid == HOST_EID) {
 		// sbi_debug("host os context\n");
@@ -131,24 +145,40 @@ static enclave_context_t *get_context_by_eid(u64 eid)
 			panic("Invalid eid\n");
 		// sbi_debug("enclave 0x%lx context\n", eid);
 		// show(eid);
-		return &enclave_ctx[eid];
+		return &enclave_ctx[eid][tid];
 	}
 }
 
 static u64 get_eid_by_hartid(u32 hartid)
 {
 	u64 ret;
-	spin_lock(&hartid_table_lock);	
+	spin_lock(&eid_table_lock);	
 	ret = hartid_to_eid[hartid];
-	spin_unlock(&hartid_table_lock);
+	spin_unlock(&eid_table_lock);
 	return ret;
 }
 
 static void set_eid_by_hartid(u32 hartid, u64 eid)
 {
-	spin_lock(&hartid_table_lock);
+	spin_lock(&eid_table_lock);
 	hartid_to_eid[hartid] = eid;
-	spin_unlock(&hartid_table_lock);
+	spin_unlock(&eid_table_lock);
+}
+
+static u64 get_tid_by_hartid(u32 hartid)
+{
+	u64 ret;
+	spin_lock(&tid_table_lock);	
+	ret = hartid_to_tid[hartid];
+	spin_unlock(&tid_table_lock);
+	return ret;
+}
+
+static void set_tid_by_hartid(u32 hartid, u64 tid)
+{
+	spin_lock(&tid_table_lock);
+	hartid_to_tid[hartid] = tid;
+	spin_unlock(&tid_table_lock);
 }
 
 u64 get_current_eid(void)
@@ -157,17 +187,23 @@ u64 get_current_eid(void)
 	return get_eid_by_hartid(hartid);
 }
 
+u64 get_current_tid(void)
+{
+	u32 hartid = current_hartid();
+	return get_tid_by_hartid(hartid);
+}
+
 u64 get_enclave_satp(u64 eid)
 {
-	enclave_context_t *context = get_context_by_eid(eid);	
+	enclave_context_t *context = get_context_by_eid_tid(eid, 0UL);	
 	return context->satp;
 }
 
-void set_enclave_satp(u64 eid, u64 satp_value)
-{
-	enclave_context_t *context = get_context_by_eid(eid);	
-	context->satp = satp_value;
-}
+// void set_enclave_satp(u64 eid, u64 tid, u64 satp_value)
+// {
+// 	enclave_context_t *context = get_context_by_eid_tid(eid, tid);	
+// 	context->satp = satp_value;
+// }
 
 u64 get_current_mpp()
 {
@@ -215,7 +251,7 @@ int dump_enclave_status()
 			);
 			active = 1;
 			if (status == ENCLAVE_IDLE)
-				sbi_printf("sepc = 0x%lx", get_enclave_sepc(i));
+				sbi_printf("sepc = 0x%lx", get_enclave_sepc(i, 0UL));
 			sbi_printf("\n");
 			if (status == ENCLAVE_IDLE || status == ENCLAVE_RUN) {
 				alive_count++;
@@ -250,30 +286,89 @@ static void set_enclave_status(u64 eid, u8 status)
 	spin_unlock(&enclave_desc[eid].lock);	
 }
 
-__unused static u8 get_enclave_hartid(u64 eid)
+static u64 __new_alive_thread(u64 eid)
 {
-	u8 hartid;
+	u64 *alive_threads = &enclave_desc[eid].alive_threads;
+	if (~(*alive_threads) == 0UL) {
+		panic("Too many threads!\n");
+	}
+	u64 new_tid = ffz(*alive_threads);
+	*alive_threads |= (1UL << new_tid);
+	sbi_debug("New thread of enclave %lu: thread %lu\n", eid, new_tid);
+	enclave_desc[eid].thread_count++;
+	return new_tid;
+}
 
-	if (eid > NUM_ENCLAVE)
-		panic("invalid eid\n");
-
+// return: tid of new thread
+static u64 new_alive_thread(u64 eid)
+{
 	spin_lock(&enclave_desc[eid].lock);
-	hartid = enclave_desc[eid].hartid;
+	u64 ret = __new_alive_thread(eid);
 	spin_unlock(&enclave_desc[eid].lock);
-
-	return hartid;
+	return ret;
 }
 
-__unused // FIXME remove this
-static void set_enclave_hartid(u64 eid, int hartid)
+inline static u64 thread_is_alive(u64 alive_threads, u64 tid)
 {
-	if (eid > NUM_ENCLAVE)
-		panic("invalid eid\n");
-	
-	spin_lock(&enclave_desc[eid].lock);
-	enclave_desc[eid].hartid = hartid;
-	spin_unlock(&enclave_desc[eid].lock);	
+	return alive_threads & (1UL << tid);
 }
+
+inline static u64 thread_is_online(u64 online_threads, u64 tid)
+{
+	return online_threads & (1UL << tid);
+}
+
+
+static void thread_bring_online(u64 eid, u64 tid)
+{
+	spin_lock(&enclave_desc[eid].lock);
+
+	u64 alive_threads = enclave_desc[eid].alive_threads;
+	if (eid != HOST_EID && !thread_is_alive(alive_threads, tid)) {
+		sbi_error("Enclave %lu thread %lu not alive (alive threads: 0x%lx)\n",
+			eid, tid, alive_threads);
+		panic("Try to bring up dead thread\n");
+	}
+
+	u64 *online_threads = &enclave_desc[eid].online_threads;
+	if (eid != HOST_EID && thread_is_online(*online_threads, tid)) {
+		sbi_error("Enclave %lu thread %lu already online (online threads: 0x%lx)\n",
+			eid, tid, *online_threads);
+		panic("Try to bring up an online thread\n");
+	}
+
+	*online_threads |= (1UL << tid);
+	sbi_debug("Enclave %lu online threads: 0x%lx\n", eid, enclave_desc[eid].online_threads);
+
+	spin_unlock(&enclave_desc[eid].lock);
+}
+
+static void thread_bring_offline(u64 eid, u64 tid)
+{
+	spin_lock(&enclave_desc[eid].lock);
+
+	u64 alive_threads = enclave_desc[eid].alive_threads;
+	if (eid != HOST_EID && !thread_is_alive(alive_threads, tid)) {
+		sbi_error("Enclave %lu thread %lu not alive (alive threads: 0x%lx)\n",
+			eid, tid, alive_threads);
+		panic("Try to bring down dead thread\n");
+	}
+
+	u64 *online_threads = &enclave_desc[eid].online_threads;
+	if (eid != HOST_EID && !thread_is_online(*online_threads, tid)) {
+		sbi_error("Enclave %lu thread %lu already offline (online threads: 0x%lx)\n",
+			eid, tid, *online_threads);
+		panic("Try to bring down an offline thread\n");
+	}
+
+	*online_threads &= ~(1UL << tid);
+	sbi_debug("Enclave %lu online threads: 0x%lx\n", eid, enclave_desc[eid].online_threads);
+
+	spin_unlock(&enclave_desc[eid].lock);
+}
+
+
+// ---
 
 void reset_coffer()
 {
@@ -403,10 +498,10 @@ static usize load_smode_payload(paddr_t dest_paddr)
 	return emod_manager_size;
 }
 
-static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
+static void save_umode_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
 	// sbi_debug("Saving umode context\n");
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 	sbi_memcpy(
 		context->regs,
 		regs,
@@ -414,10 +509,10 @@ static void save_umode_context(u64 eid, struct sbi_trap_regs *regs)
 	);
 }
 
-static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
+static void restore_umode_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
 	// sbi_debug("Restoring umode context\n");
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 	sbi_memcpy(
 		regs,
 		context->regs,
@@ -429,9 +524,9 @@ static void restore_umode_context(u64 eid, struct sbi_trap_regs *regs)
 Float point contexts are not saved on the stack since
 they are not used in M mode.
 */
-static void save_float_context(u64 eid)
+static void save_float_context(u64 eid, u64 tid)
 {
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 	if ((context->mstatus & MSTATUS_FS) == MSTATUS_FS_CLEAN)
 		return; // clean state, early return
 	else if (unlikely((context->mstatus & MSTATUS_FS) != MSTATUS_FS_DIRTY)) {
@@ -446,9 +541,9 @@ static void save_float_context(u64 eid)
 	context->mstatus |= MSTATUS_FS_CLEAN;
 }
 
-static void restore_float_context(u64 eid)
+static void restore_float_context(u64 eid, u64 tid)
 {
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 	if (unlikely((context->mstatus & MSTATUS_FS) != MSTATUS_FS_CLEAN)) {
 		sbi_error("Invalid mstatus FS field\n"); // not clean, error
 		panic("Stall\n");
@@ -457,10 +552,10 @@ static void restore_float_context(u64 eid)
 		SET_F64_REG_DIRECT(i, context->fprs[i]);
 }
 
-static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
+static void save_csr_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
 	// sbi_debug("Saving csr context\n");
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 
 	context->mepc		= regs->mepc;
 	context->mstatus	= regs->mstatus;
@@ -478,10 +573,10 @@ static void save_csr_context(u64 eid, struct sbi_trap_regs *regs)
 	context->sscratch	= csr_read(CSR_SSCRATCH);
 }
 
-static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
+static void restore_csr_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
 	// sbi_debug("Restoring csr context\n");
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 
 	regs->mepc		= context->mepc;
 	regs->mstatus	= context->mstatus;
@@ -500,9 +595,9 @@ static void restore_csr_context(u64 eid, struct sbi_trap_regs *regs)
 }
 
 // debug
-__unused static void dump_enclave_context(u64 eid)
+__unused static void dump_enclave_context(u64 eid, u64 tid)
 {
-	__unused enclave_context_t *context = get_context_by_eid(eid);
+	__unused enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 
 	show(eid);
 
@@ -526,12 +621,10 @@ __unused static void dump_enclave_context(u64 eid)
 }
 
 // debug
-__unused void DUMP_enclave_context(u64 eid)
+__unused void DUMP_enclave_context(u64 eid, u64 tid)
 {
 	stop_other_harts();
-	__unused enclave_context_t *context = get_context_by_eid(eid);
-
-	sbi_DEBUG("Enclave %lu on Core %u\n", eid, current_hartid());
+	__unused enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 
 	sbi_DEBUG("csr context:\n");
 	LOG(context->mepc);
@@ -562,20 +655,20 @@ __unused void DUMP_enclave_context(u64 eid)
 	resume_other_harts();
 }
 
-static void save_context(u64 eid, struct sbi_trap_regs *regs)
+static void save_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
-	save_umode_context(eid, regs);
-	save_csr_context(eid, regs);
-	save_float_context(eid);
+	save_umode_context(eid, tid, regs);
+	save_csr_context(eid, tid, regs);
+	save_float_context(eid, tid);
 
 	// dump_enclave_context(eid);
 }
 
-static void restore_context(u64 eid, struct sbi_trap_regs *regs)
+static void restore_context(u64 eid, u64 tid, struct sbi_trap_regs *regs)
 {
-	restore_umode_context(eid, regs);
-	restore_csr_context(eid, regs);
-	restore_float_context(eid);
+	restore_umode_context(eid, tid, regs);
+	restore_csr_context(eid, tid, regs);
+	restore_float_context(eid, tid);
 
 	// dump_enclave_context(eid);
 }
@@ -600,26 +693,28 @@ __unused static void dump_all_float()
 
 static void enclave_switch(
 	u64 last_eid,
+	u64 last_tid,
 	u64 next_eid,
+	u64 next_tid,
 	struct sbi_trap_regs *regs
 )
 {
+	sbi_info("From enclave %lu thread %lu to enclave %lu thread %lu\n", last_eid, last_tid, next_eid, next_tid);
+
 	u32 hart_id = current_hartid();
 
-	save_context(last_eid, regs);
-	restore_context(next_eid, regs);
+	save_context(last_eid, last_tid, regs);
+	restore_context(next_eid, next_tid, regs);
 
 	STOP_TIMER(execution, last_eid);
 	START_TIMER(execution, next_eid);
 
 	set_eid_by_hartid(hart_id, next_eid);
+	set_tid_by_hartid(hart_id, next_tid);
 
-	if (last_eid != HOST_EID)
-		set_enclave_hartid(last_eid, HARTID_OFFLINE);
-	if (next_eid != HOST_EID)
-		set_enclave_hartid(next_eid, hart_id);
+	thread_bring_offline(last_eid, last_tid);
+	thread_bring_online(next_eid, next_tid);
 
-	sbi_info("From %lu to %lu\n", last_eid, next_eid);
 	dump_all_float();
 
 	activate_lpmp(next_eid);
@@ -659,16 +754,20 @@ static boot_info_t create_enclave()
 	START_TIMER(creation, eid);
 
 	set_enclave_status(eid, ENCLAVE_INIT);
+	u64 tid = new_alive_thread(eid);
+	ASSERT(tid == 0UL, "new tid expected to be 0");
 
+	// should this function be protected by lock?
 	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
 
-	context = get_context_by_eid(eid);
+	context = get_context_by_eid_tid(eid, tid);
 	*context = get_init_context(enclave_pa_start);
 
 	return (boot_info_t) {
 		.eid 					= eid,
+		.tid					= tid,
 		.smode_payload_pa_start	= enclave_pa_start,
 		.smode_payload_size		= smode_payload_size
 	};
@@ -738,12 +837,12 @@ static load_info_t enter_enclave(
 	};
 }
 
-static void suspend_enclave(u64 eid)
+static void suspend_enclave_thread(u64 eid, u64 tid)
 {
 	set_enclave_status(eid, ENCLAVE_IDLE);
 }
 
-static void resume_enclave(u64 eid)
+static void resume_enclave_thread(u64 eid, u64 tid)
 {
 	set_enclave_status(eid, ENCLAVE_RUN);
 }
@@ -756,13 +855,19 @@ static void exit_enclave(u64 eid)
 	// free and clear enclave partitions
 	enclave_memory_clear(eid);
 	clear_device(eid);
+	
+	spin_lock(&enclave_desc[eid].lock);	
+	enclave_desc[eid].alive_threads = 0UL;
+	enclave_desc[eid].online_threads= 0UL;
+	enclave_desc[eid].thread_count= 0UL;
+	spin_unlock(&enclave_desc[eid].lock);	
 
 	set_enclave_status(eid, ENCLAVE_FREE);
 }
 
-u64 get_enclave_sepc(u64 eid)
+u64 get_enclave_sepc(u64 eid, u64 tid)
 {
-	enclave_context_t *context = get_context_by_eid(eid);
+	enclave_context_t *context = get_context_by_eid_tid(eid, tid);
 	return context->sepc;
 }
 
@@ -774,14 +879,12 @@ int ebi_create_handler(struct sbi_trap_regs* regs)
 		panic("Error: enclaves must be created from host!\n");
 
 	boot_info_t boot_info = create_enclave();
-	if (boot_info.eid == HOST_EID) {
-		return -1;
-	}
 	show(boot_info.eid);
 
 	sbi_debug("Enclave%lu created\n", boot_info.eid);
 
-	enclave_switch(HOST_EID, boot_info.eid, regs);
+	enclave_switch(HOST_EID, 0UL, boot_info.eid,
+		boot_info.tid, regs);
 
 	regs->a0 = boot_info.eid;
 	regs->a1 = boot_info.smode_payload_pa_start;
@@ -831,7 +934,8 @@ int ebi_enter_handler(struct sbi_trap_regs* regs)
 		umode_payload_host_size
 	);
 
-	enclave_switch(HOST_EID, eid, regs);
+	enclave_switch(HOST_EID, 0UL,
+		eid, 0UL, regs);
 
 	regs->a0 = load_info.umode_payload_pa_start;
 	regs->a1 = load_info.umode_payload_size;
@@ -845,6 +949,7 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	u64 short_message = regs->a0;
 
 	u64 current_eid = get_current_eid();
+	u64 current_tid = get_current_tid();
 
 	if (current_eid == HOST_EID)
 		panic("Error: host cannot be suspended!\n");
@@ -853,10 +958,11 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 	if (status != ENCLAVE_RUN && status != ENCLAVE_INIT)
 		panic("Error: Enclave not running!\n");
 
-	suspend_enclave(current_eid);
-	enclave_switch(current_eid, HOST_EID, regs);
+	suspend_enclave_thread(current_eid, current_tid);
+	enclave_switch(current_eid, current_tid,
+		HOST_EID, 0UL, regs);
 
-	__unused enclave_context_t *ctx = get_context_by_eid(current_eid);
+	__unused enclave_context_t *ctx = get_context_by_eid_tid(current_eid, current_tid);
 	sbi_debug("Suspending enclave %lu, sepc = 0x%lx\n",
 		current_eid, ctx->sepc);
 	sbi_debug("Resuming to host: 0x%lx\n", regs->mepc);
@@ -868,6 +974,98 @@ int ebi_suspend_handler(struct sbi_trap_regs* regs)
 		regs->a0 = short_message;
 	}
 	show(regs->a0);
+
+	return 0;
+}
+
+static u64 tmp_sched(u64 eid)
+{
+	static u64 last_sched_count[NUM_ENCLAVE + 1];
+	spin_lock(&enclave_desc[eid].lock);	
+
+	u64 alive_threads = enclave_desc[eid].alive_threads;
+
+	u64 tid = 0;
+	u64 count = 0;
+	for (; tid < MAX_THREADS; tid++) {
+		if (alive_threads & (1UL << tid))
+			count++;
+
+		if (count >= last_sched_count[eid])
+			break;
+	}
+
+	spin_unlock(&enclave_desc[eid].lock);	
+
+	return tid;
+}
+
+/*
+long clone(unsigned long flags, void *stack,
+                     int *parent_tid, int *child_tid,
+					 unsigned long tls);
+*/
+#define DEFAULT_STACK_SIZE 131072
+int sys_clone_tmp_handler(struct sbi_trap_regs* regs)
+{
+	sbi_debug("Clone syscall handling\n");
+
+	u64 flags = regs->a0;
+	u64 c_stack_va = regs->a1;
+	u64 parent_tid_ptr = regs->a2;
+	u64 child_tid_ptr = regs->a3;
+	__unused u64 _tls = regs->a4;
+	if (flags != 0x7d0f00UL)
+		sbi_warn("Unusual clone flags 0x%lx, expected 0x%lx\n",
+		flags, 0x7d0f00UL);
+
+	show(flags);
+	show(c_stack_va);
+	show(parent_tid_ptr);
+	show(child_tid_ptr);
+
+	__unused u64 mpp = get_current_mpp();
+	show(mpp);
+	show(csr_read(CSR_MEPC));
+	show(csr_read(CSR_SEPC));
+
+	u64 eid = get_current_eid();
+	u64 p_tid = get_current_tid();
+
+	spin_lock(&enclave_desc[eid].lock);
+
+	u64 c_tid = __new_alive_thread(eid);
+	sbi_debug("Enclave %lu thread %lu cloning new thread %lu\n",
+		eid, p_tid, c_tid);
+
+	save_context(eid, p_tid, regs);
+
+	// fix: should use trap_regs context rather than stored context
+	enclave_context_t *p_context = get_context_by_eid_tid(eid, p_tid);
+	enclave_context_t *c_context = get_context_by_eid_tid(eid, c_tid);
+	sbi_memcpy(c_context, p_context, sizeof(enclave_context_t));
+
+	show(p_context->regs[CTX_INDEX_sp]);
+
+	regs->a0 = c_tid;
+
+	c_context->regs[CTX_INDEX_a0] = 0UL;
+	c_context->regs[CTX_INDEX_sp] = c_stack_va;
+
+	struct sbi_trap_info trap;
+	sbi_store_u64((u64 *) parent_tid_ptr, p_tid, &trap);
+	if (trap.cause)
+		sbi_error("Store failed at 0x%lx, cause = 0x%lx\n", parent_tid_ptr, trap.cause);
+	sbi_store_u64((u64 *) child_tid_ptr, c_tid, &trap);
+	if (trap.cause)
+		sbi_error("Store failed at 0x%lx, cause = 0x%lx\n", child_tid_ptr, trap.cause);
+
+	u64 p_stack_va = UMODE_STACK_TOP_VA;
+	u64 c_stack_pa = get_pa(get_pt_root(), c_stack_va);
+	copy_from_user(c_stack_pa, p_stack_va - UMODE_STACK_SIZE,
+		UMODE_STACK_SIZE);
+
+	spin_unlock(&enclave_desc[eid].lock);
 
 	return 0;
 }
@@ -890,9 +1088,12 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 		return -1;
 	}
 
-	resume_enclave(eid);
-	enclave_switch(HOST_EID, eid, regs);
-	sbi_debug("Resuming enclave %lu\n", eid);
+	u64 tid = tmp_sched(eid);
+
+	resume_enclave_thread(eid, tid);
+	enclave_switch(HOST_EID, 0UL,
+		eid, tid, regs);
+	sbi_debug("Resuming enclave %lu thread %lu\n", eid, tid);
 
 	regs->a0 = short_message;
 	show(short_message);
@@ -906,6 +1107,7 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 
 	show(current_hartid());
 	u64 current_eid = get_current_eid();
+	u64 current_tid = get_current_tid();
 
 	START_TIMER(clean_up, current_eid);
 
@@ -916,8 +1118,9 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	if (status != ENCLAVE_RUN)
 		panic("Error: Enclave not running!\n");
 
+	enclave_switch(current_eid, current_tid,
+		HOST_EID, 0UL, regs);
 	exit_enclave(current_eid);
-	enclave_switch(current_eid, HOST_EID, regs);
 
 	regs->a0 = ret;	// host context
 
