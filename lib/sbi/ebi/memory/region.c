@@ -225,8 +225,8 @@ int enclave_hit_region(u64 eid, paddr_t pa)
 		unlock_region();
 		return ret;
 	}
-	if (eid != HOST_EID)
-		try_region_migration(eid);
+	// if (eid != HOST_EID)
+	// 	try_region_migration(eid);
 	unlock_region();
 	return ret;
 }

@@ -217,183 +217,183 @@ static inline bool is_in_range(paddr_t pa, paddr_t src_pa, usize size)
     return (pa >= src_pa && pa < src_pa + size);
 }
 
-// return: page table addr
-static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
-{
-    /** if the owner enclave is on-core,
-        its context will not be in the context array
-        since it is not suspended.
-        In this case, read from csr_satp directly.
-    */
+// // return: page table addr
+// static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
+// {
+//     /** if the owner enclave is on-core,
+//         its context will not be in the context array
+//         since it is not suspended.
+//         In this case, read from csr_satp directly.
+//     */
 
-    u64 satp_value;
-    u64 on_core_eid = get_current_eid();
-    if (on_core_eid == eid)
-        satp_value = csr_read(CSR_SATP);
-    else
-        satp_value = get_enclave_satp(eid);
-    csr_satp_t satp = *(csr_satp_t *)&satp_value;
+//     u64 satp_value;
+//     u64 on_core_eid = get_current_eid();
+//     if (on_core_eid == eid)
+//         satp_value = csr_read(CSR_SATP);
+//     else
+//         satp_value = get_enclave_satp(eid);
+//     csr_satp_t satp = *(csr_satp_t *)&satp_value;
 
-    paddr_t pt_root_addr = satp.ppn << PAGE_SHIFT;
-    if (is_in_range(pt_root_addr, src_pa, size))
-        pt_root_addr += pa_diff;
-    else
-        return pt_root_addr;
+//     paddr_t pt_root_addr = satp.ppn << PAGE_SHIFT;
+//     if (is_in_range(pt_root_addr, src_pa, size))
+//         pt_root_addr += pa_diff;
+//     else
+//         return pt_root_addr;
 
-    satp.ppn = pt_root_addr >> PAGE_SHIFT;
-    satp_value = *(u64 *)&satp;
+//     satp.ppn = pt_root_addr >> PAGE_SHIFT;
+//     satp_value = *(u64 *)&satp;
 
-    if (on_core_eid == eid)
-        csr_write(CSR_SATP, satp_value);
-    else
-        set_enclave_satp(eid, satp_value);
+//     if (on_core_eid == eid)
+//         csr_write(CSR_SATP, satp_value);
+//     else
+//         set_enclave_satp(eid, satp_value);
 
-    sbi_debug("new page table root addr: 0x%lx\n", pt_root_addr);
-    sbi_debug("satp updated: enclave %lu, new satp_value: 0x%lx\n",
-        eid, satp_value);
+//     sbi_debug("new page table root addr: 0x%lx\n", pt_root_addr);
+//     sbi_debug("satp updated: enclave %lu, new satp_value: 0x%lx\n",
+//         eid, satp_value);
 
-    return pt_root_addr;
-}
+//     return pt_root_addr;
+// }
 
-static void update_addr_record(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
-{
-    paddr_t emod_manager_start_pa_ptr = emod_manager_start_pa_ptr_table[eid];
-    paddr_t umode_pool_pa_aligned_ptr = umode_pool_pa_aligned_ptr_table[eid];
-    volatile paddr_t emod_manager_start_pa = 
-        *(volatile paddr_t *)emod_manager_start_pa_ptr;
-    volatile paddr_t umode_pool_pa_aligned = 
-        *(volatile paddr_t *)umode_pool_pa_aligned_ptr;
+// static void update_addr_record(u64 eid, paddr_t src_pa, usize size, usize pa_diff)
+// {
+//     paddr_t emod_manager_start_pa_ptr = emod_manager_start_pa_ptr_table[eid];
+//     paddr_t umode_pool_pa_aligned_ptr = umode_pool_pa_aligned_ptr_table[eid];
+//     volatile paddr_t emod_manager_start_pa = 
+//         *(volatile paddr_t *)emod_manager_start_pa_ptr;
+//     volatile paddr_t umode_pool_pa_aligned = 
+//         *(volatile paddr_t *)umode_pool_pa_aligned_ptr;
 
-    if (is_in_range(emod_manager_start_pa_ptr, src_pa, size)) {
-        emod_manager_start_pa_ptr_table[eid] += pa_diff;
-        emod_manager_start_pa_ptr += pa_diff;
-    }
-    if (is_in_range(umode_pool_pa_aligned_ptr, src_pa, size)) {
-        umode_pool_pa_aligned_ptr_table[eid] += pa_diff;
-        umode_pool_pa_aligned_ptr += pa_diff;
-    }
-    if (is_in_range(emod_manager_start_pa, src_pa, size)) {
-        *(volatile u8 *)emod_manager_start_pa_ptr += pa_diff;
-    }
-    if (is_in_range(umode_pool_pa_aligned, src_pa, size)) {
-        *(volatile u8 *)umode_pool_pa_aligned_ptr += pa_diff;
-    }
-}
+//     if (is_in_range(emod_manager_start_pa_ptr, src_pa, size)) {
+//         emod_manager_start_pa_ptr_table[eid] += pa_diff;
+//         emod_manager_start_pa_ptr += pa_diff;
+//     }
+//     if (is_in_range(umode_pool_pa_aligned_ptr, src_pa, size)) {
+//         umode_pool_pa_aligned_ptr_table[eid] += pa_diff;
+//         umode_pool_pa_aligned_ptr += pa_diff;
+//     }
+//     if (is_in_range(emod_manager_start_pa, src_pa, size)) {
+//         *(volatile u8 *)emod_manager_start_pa_ptr += pa_diff;
+//     }
+//     if (is_in_range(umode_pool_pa_aligned, src_pa, size)) {
+//         *(volatile u8 *)umode_pool_pa_aligned_ptr += pa_diff;
+//     }
+// }
 
-static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
-{
-    paddr_t pa = pte->ppn << PAGE_SHIFT;
-    if (is_in_range(pa, src_pa, size))
-        pte->ppn += (pa_diff >> PAGE_SHIFT);
-}
+// static void update_pte(pte_t *pte, paddr_t src_pa, usize size, usize pa_diff)
+// {
+//     paddr_t pa = pte->ppn << PAGE_SHIFT;
+//     if (is_in_range(pa, src_pa, size))
+//         pte->ppn += (pa_diff >> PAGE_SHIFT);
+// }
 
-static inline bool not_in_linear_map(vaddr_t va)
-{
-#define EMOD_MANAGER_LINEAR_START	0x140000000UL
-#define EMOD_MANAGER_LINEAR_SIZE	0x240000000UL
-#define EMOD_MANAGER_LINEAR_OFFSET	0xffffffc000000000UL
-    vaddr_t linear_start = EMOD_MANAGER_LINEAR_OFFSET + EMOD_MANAGER_LINEAR_START;
-    vaddr_t linear_end = linear_start + EMOD_MANAGER_LINEAR_SIZE;
+// static inline bool not_in_linear_map(vaddr_t va)
+// {
+// #define EMOD_MANAGER_LINEAR_START	0x140000000UL
+// #define EMOD_MANAGER_LINEAR_SIZE	0x240000000UL
+// #define EMOD_MANAGER_LINEAR_OFFSET	0xffffffc000000000UL
+//     vaddr_t linear_start = EMOD_MANAGER_LINEAR_OFFSET + EMOD_MANAGER_LINEAR_START;
+//     vaddr_t linear_end = linear_start + EMOD_MANAGER_LINEAR_SIZE;
 
-    if (va >= linear_start && va < linear_end)
-        return false;
-    else
-        return true;
-}
+//     if (va >= linear_start && va < linear_end)
+//         return false;
+//     else
+//         return true;
+// }
 
-static void update_page_table(
-    u8      level,
-    paddr_t table_pa,
-    paddr_t src_pa,
-    usize   size,
-    usize   pa_diff
-)
-{
-	if (level > 2)
-		panic("invalid level\n");
+// static void update_page_table(
+//     u8      level,
+//     paddr_t table_pa,
+//     paddr_t src_pa,
+//     usize   size,
+//     usize   pa_diff
+// )
+// {
+// 	if (level > 2)
+// 		panic("invalid level\n");
 
-#define NUM_ENTRY_PER_TABLE	(PAGE_SIZE / sizeof(pte_t))
-	pte_t* root = (pte_t *)table_pa;
+// #define NUM_ENTRY_PER_TABLE	(PAGE_SIZE / sizeof(pte_t))
+// 	pte_t* root = (pte_t *)table_pa;
 
-	static sv39_vaddr_t vaddr = {
-		.extension = 0,
-		.offset = 0,
-		.vpn0 = 0,
-		.vpn1 = 0,
-		.vpn2 = 0,
-	};
+// 	static sv39_vaddr_t vaddr = {
+// 		.extension = 0,
+// 		.offset = 0,
+// 		.vpn0 = 0,
+// 		.vpn1 = 0,
+// 		.vpn2 = 0,
+// 	};
 
-	for (int i = 0; i < NUM_ENTRY_PER_TABLE; i++) {
-		pte_t *pte = &root[i];
+// 	for (int i = 0; i < NUM_ENTRY_PER_TABLE; i++) {
+// 		pte_t *pte = &root[i];
 
-		if (!pte->v)
-			continue;
+// 		if (!pte->v)
+// 			continue;
 
-		if (level == SV39_LEVEL_PAGE)
-			vaddr.vpn0 = i;
-		else if (level == SV39_LEVEL_MEGA)
-			vaddr.vpn1 = i;
-		else {
-			vaddr.vpn2 = i;
-			vaddr.extension = (vaddr.vpn2 >> 8) ?
-				(1UL << 25) - 1 :
-				0;
-		}
+// 		if (level == SV39_LEVEL_PAGE)
+// 			vaddr.vpn0 = i;
+// 		else if (level == SV39_LEVEL_MEGA)
+// 			vaddr.vpn1 = i;
+// 		else {
+// 			vaddr.vpn2 = i;
+// 			vaddr.extension = (vaddr.vpn2 >> 8) ?
+// 				(1UL << 25) - 1 :
+// 				0;
+// 		}
 
-		if (pte->r | pte->w | pte->x) { // leaf pte
-			vaddr_t va = sv39_to_va(vaddr);
-            if (likely(not_in_linear_map(va)))
-                update_pte(pte, src_pa, size, pa_diff);
-		} else {
-            update_pte(pte, src_pa, size, pa_diff);
-			paddr_t next_pa = pte->ppn << PAGE_SHIFT;
-			update_page_table(level + 1, next_pa, src_pa, size, pa_diff);
-		}
-	}
+// 		if (pte->r | pte->w | pte->x) { // leaf pte
+// 			vaddr_t va = sv39_to_va(vaddr);
+//             if (likely(not_in_linear_map(va)))
+//                 update_pte(pte, src_pa, size, pa_diff);
+// 		} else {
+//             update_pte(pte, src_pa, size, pa_diff);
+// 			paddr_t next_pa = pte->ppn << PAGE_SHIFT;
+// 			update_page_table(level + 1, next_pa, src_pa, size, pa_diff);
+// 		}
+// 	}
 
-	if (level == SV39_LEVEL_PAGE)
-		vaddr.vpn0 = 0;
-	else if (level == SV39_LEVEL_MEGA)
-		vaddr.vpn1 = 0;
-	else {
-		vaddr.vpn2 = 0;
-		vaddr.extension = 0;
-	}
+// 	if (level == SV39_LEVEL_PAGE)
+// 		vaddr.vpn0 = 0;
+// 	else if (level == SV39_LEVEL_MEGA)
+// 		vaddr.vpn1 = 0;
+// 	else {
+// 		vaddr.vpn2 = 0;
+// 		vaddr.extension = 0;
+// 	}
 
-    flush_tlb();
-}
+//     flush_tlb();
+// }
 /** @brief migrate a memory region of an enclave
  * 
  * Caller should ensure all partitions to be migrated belong to the same enclave
  **/
-__unused static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
-{
-    /**
-     * 1. Copy and set owner
-     * 2. Update satp if necessary
-     * 3. Update page table
-     * 4. Clear source region
-     */
+// __unused static void region_migration(u64 eid, usize src_idx, usize dst_idx, usize n)
+// {
+//     /**
+//      * 1. Copy and set owner
+//      * 2. Update satp if necessary
+//      * 3. Update page table
+//      * 4. Clear source region
+//      */
 
-    paddr_t src_pa = IDX_TO_PA(src_idx);
-    paddr_t dst_pa = IDX_TO_PA(dst_idx);
-    usize size = n << PARTITION_SHIFT;
-    usize pa_diff = dst_pa - src_pa;
-    show(src_pa); show(src_idx);
-    show(dst_pa); show(dst_idx);
-    show(pa_diff); 
-    show(n); show(size);
+//     paddr_t src_pa = IDX_TO_PA(src_idx);
+//     paddr_t dst_pa = IDX_TO_PA(dst_idx);
+//     usize size = n << PARTITION_SHIFT;
+//     usize pa_diff = dst_pa - src_pa;
+//     show(src_pa); show(src_idx);
+//     show(dst_pa); show(dst_idx);
+//     show(pa_diff); 
+//     show(n); show(size);
 
-    sbi_memcpy((void *)dst_pa, (void *)src_pa, size);
-    update_partition_ownership(dst_idx, dst_idx + n, eid);
+//     sbi_memcpy((void *)dst_pa, (void *)src_pa, size);
+//     update_partition_ownership(dst_idx, dst_idx + n, eid);
 
-    paddr_t pt_root_addr = update_satp(eid, src_pa, size, pa_diff);
-    update_addr_record(eid, src_pa, size, pa_diff);
-    update_page_table(0, pt_root_addr, src_pa, size, pa_diff);
+//     paddr_t pt_root_addr = update_satp(eid, src_pa, size, pa_diff);
+//     update_addr_record(eid, src_pa, size, pa_diff);
+//     update_page_table(0, pt_root_addr, src_pa, size, pa_diff);
 
-    sbi_memset((void *)src_pa, 0, size);
-    update_partition_ownership(src_idx, src_idx + n, -1);
-}
+//     sbi_memset((void *)src_pa, 0, size);
+//     update_partition_ownership(src_idx, src_idx + n, -1);
+// }
 
 // mem_region update
 // static void partition_swap(usize x, usize y)
@@ -506,64 +506,64 @@ void wait_for_compaction(void)
     // region_update_permission(eid);
 }
 
-int __try_region_migration(u64 eid)
-{
-    START_TIMER(mem_migration, eid);
+// int __try_region_migration(u64 eid)
+// {
+//     START_TIMER(mem_migration, eid);
 
-    region_info_t smallest_info = get_smallest_region(eid);
-    enclave_region_t *enc_reg = get_enclave_regions(eid);
-    region_t *cur;
-    usize res = -1UL;
-    int ret;
+//     region_info_t smallest_info = get_smallest_region(eid);
+//     enclave_region_t *enc_reg = get_enclave_regions(eid);
+//     region_t *cur;
+//     usize res = -1UL;
+//     int ret;
 
-    show(smallest_info.pa);
-    show(smallest_info.size);
+//     show(smallest_info.pa);
+//     show(smallest_info.size);
 
-    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-        if (cur->pa == smallest_info.pa || !is_in_pool(cur->pa)) {
-            continue;
-        }
+//     sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+//         if (cur->pa == smallest_info.pa || !is_in_pool(cur->pa)) {
+//             continue;
+//         }
 
-        res = expand_region(eid, cur, smallest_info.size >> PARTITION_SHIFT);
-        if (res != -1UL) {
-            sbi_DEBUG("Migrate: Enclave %lu\n", eid);
-            show(smallest_info.pa);
-            show(smallest_info.size);
-            show(cur->pa);
-            show(cur->size);
-            show(IDX_TO_PA(res));
-// __dump_region_list(eid);
+//         res = expand_region(eid, cur, smallest_info.size >> PARTITION_SHIFT);
+//         if (res != -1UL) {
+//             sbi_DEBUG("Migrate: Enclave %lu\n", eid);
+//             show(smallest_info.pa);
+//             show(smallest_info.size);
+//             show(cur->pa);
+//             show(cur->size);
+//             show(IDX_TO_PA(res));
+// // __dump_region_list(eid);
 
-            region_migration(eid, PA_TO_IDX(smallest_info.pa),
-            res, smallest_info.size >> PARTITION_SHIFT);
+//             region_migration(eid, PA_TO_IDX(smallest_info.pa),
+//             res, smallest_info.size >> PARTITION_SHIFT);
 
-            __enclave_add_region(eid, IDX_TO_PA(res), smallest_info.size);
-            __enclave_remove_region(eid, smallest_info.pa);
-            break;
-        }
-    }
+//             __enclave_add_region(eid, IDX_TO_PA(res), smallest_info.size);
+//             __enclave_remove_region(eid, smallest_info.pa);
+//             break;
+//         }
+//     }
 
-    ret = (res == -1UL) ? -1 : 0;
+//     ret = (res == -1UL) ? -1 : 0;
 
-    if (!ret) {
-        ADD_COUNTER(mem_migration, eid);
-        sbi_debug("migration successed\n");
-// __dump_region_list(eid);
-    }
+//     if (!ret) {
+//         ADD_COUNTER(mem_migration, eid);
+//         sbi_debug("migration successed\n");
+// // __dump_region_list(eid);
+//     }
 
-    STOP_TIMER(mem_migration, eid);
+//     STOP_TIMER(mem_migration, eid);
 
-    return ret;
-}
+//     return ret;
+// }
 
-int try_region_migration(u64 eid)
-{
-    int ret;
-    acquire_partition_pool();
-    ret = __try_region_migration(eid);
-    release_partition_pool();
-    return ret;
-}
+// int try_region_migration(u64 eid)
+// {
+//     int ret;
+//     acquire_partition_pool();
+//     ret = __try_region_migration(eid);
+//     release_partition_pool();
+//     return ret;
+// }
 
 // #define lock_region() do {			
 // 	sbi_DEBUG("lock region\n");		

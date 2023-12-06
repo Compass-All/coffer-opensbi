@@ -26,8 +26,8 @@ int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 	return 0;
 }
 
-int ebi_addr_record_handler(struct sbi_trap_regs *regs)
-{
-	addr_record(regs->a0, regs->a1);
-	return 0;
-}
+// int ebi_addr_record_handler(struct sbi_trap_regs *regs)
+// {
+// 	addr_record(regs->a0, regs->a1);
+// 	return 0;
+// }

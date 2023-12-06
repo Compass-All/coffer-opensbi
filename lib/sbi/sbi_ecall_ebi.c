@@ -78,10 +78,10 @@ static int sbi_ecall_ebi_handler(
         STOP_TIMER(mem_alloc, eid);
         break;
 
-    case SBI_EXT_EBI_ADDR_RECORD:
-        sbi_debug("SBI_EXT_EBI_ADDR_RECORD\n");
-        ret = ebi_addr_record_handler(regs);
-        break;
+    // case SBI_EXT_EBI_ADDR_RECORD:
+    //     sbi_debug("SBI_EXT_EBI_ADDR_RECORD\n");
+    //     ret = ebi_addr_record_handler(regs);
+    //     break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
         sbi_debug("SBI_EXT_EBI_LISTEN_MESSAGE\n");

@@ -81,7 +81,8 @@ int copy_from_user(
             --size;
         }
         if (_.cause) {
-            sbi_error("Copy failed at 0x%lx, cause = 0x%lx\n", maddr, _.cause);
+            sbi_error("Copy failed maddr=0x%lx, uaddr=0x%lx, cause = 0x%lx\n",
+                maddr, uaddr, _.cause);
             panic("Stall\n");
             return -1;
         }
@@ -133,6 +134,9 @@ static struct walk_page_table_result walk_page_table(pte_t *table_root, vaddr_t 
 
 paddr_t get_pa(pte_t *table_root, vaddr_t va)
 {
+    show(table_root);
+    show(va);
+
 	struct walk_page_table_result result = walk_page_table(table_root, va);
 	if (result.level == (u8)-1) {
 		sbi_warn("VA 0x%lx not valid\n", va);
