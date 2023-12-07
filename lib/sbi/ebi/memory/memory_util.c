@@ -1,4 +1,5 @@
 #include "memory/page_table.h"
+#include "sys/cdefs.h"
 #include <enclave/eid.h>
 #include <sbi/ebi/ebi_debug.h>
 #include <sbi/ebi/memory_util.h>
@@ -85,6 +86,59 @@ int copy_from_user(
                 maddr, uaddr, _.cause);
             panic("Stall\n");
             return -1;
+        }
+    }
+    return 0;
+}
+
+int copy_from_user_to_user(
+    vaddr_t dst_uaddr,
+    vaddr_t src_uaddr,
+    usize size)
+{
+    __unused struct sbi_trap_info trap1;
+    __unused struct sbi_trap_info trap2;
+    while (size > 0) {
+        if (size >= 8) {
+            sbi_store_u64((uint64_t *)dst_uaddr,
+                sbi_load_u64((uint64_t*)src_uaddr, &trap1),
+                &trap2);
+            dst_uaddr += 8;
+            src_uaddr += 8;
+            size -= 8;
+        } else if (size >= 4) {
+            sbi_store_u32((uint32_t *)dst_uaddr,
+                sbi_load_u32((uint32_t*)src_uaddr, &trap1),
+                &trap2);
+            dst_uaddr += 4;
+            src_uaddr += 4;
+            size -= 4;
+        } else if (size >= 2) {
+            sbi_store_u16((uint16_t *)dst_uaddr,
+                sbi_load_u16((uint16_t*)src_uaddr, &trap1),
+                &trap2);
+            dst_uaddr += 2;
+            src_uaddr += 2;
+            size -= 2;
+        } else {
+            sbi_store_u8((uint8_t *)dst_uaddr,
+                sbi_load_u8((uint8_t*)src_uaddr, &trap1),
+                &trap2);
+            dst_uaddr++;
+            src_uaddr++;
+            size--;
+        }
+        if (trap1.cause) {
+            sbi_error("Load failed src_uaddr=0x%lx, cause = 0x%lx\n",
+                src_uaddr, trap1.cause);
+            panic("Stall\n");
+            __builtin_unreachable();
+        }
+        if (trap2.cause) {
+            sbi_error("Store failed dst_uaddr=0x%lx, cause = 0x%lx\n",
+                dst_uaddr, trap2.cause);
+            panic("Stall\n");
+            __builtin_unreachable();
         }
     }
     return 0;

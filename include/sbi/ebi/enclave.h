@@ -26,8 +26,11 @@ bool ebi_is_called();
 int ebi_create_handler(struct sbi_trap_regs* regs);
 int ebi_enter_handler(struct sbi_trap_regs* regs);
 int ebi_suspend_handler(struct sbi_trap_regs* regs);
+int ebi_block_thread_handler(struct sbi_trap_regs *regs);
+int ebi_unblock_thread_handler(struct sbi_trap_regs *regs);
 int ebi_resume_handler(struct sbi_trap_regs* regs);
 int ebi_exit_handler(struct sbi_trap_regs* regs);
+int ebi_exit_thread_handler(struct sbi_trap_regs* regs);
 
 int ebi_sm_halt(struct sbi_trap_regs* regs);
 int ebi_sm_resume(struct sbi_trap_regs* regs);

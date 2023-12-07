@@ -18,11 +18,18 @@
 
 #ifdef EBI_DEBUG
 #define sbi_debug(fmt, ...) sbi_printf(KWHT LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(),  __func__, ##__VA_ARGS__)
+#endif
+#ifdef EBI_DEBUG
 #define sbi_info(fmt, ...) sbi_printf(KBLU LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(), __func__, ##__VA_ARGS__)
-#else
+#endif
+
+#ifndef sbi_debug
 #define sbi_debug(fmt, ...)
+#endif
+#ifndef sbi_info
 #define sbi_info(fmt, ...)
 #endif
+
 
 #define sbi_warn(fmt, ...) sbi_printf(BYEL LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(), __func__, ##__VA_ARGS__)
 

@@ -212,10 +212,10 @@ static usize expand_region(u64 eid, region_t *reg, usize n)
     return ret_idx;
 }
 
-static inline bool is_in_range(paddr_t pa, paddr_t src_pa, usize size)
-{
-    return (pa >= src_pa && pa < src_pa + size);
-}
+// static inline bool is_in_range(paddr_t pa, paddr_t src_pa, usize size)
+// {
+//     return (pa >= src_pa && pa < src_pa + size);
+// }
 
 // // return: page table addr
 // static paddr_t update_satp(u64 eid, paddr_t src_pa, usize size, usize pa_diff)

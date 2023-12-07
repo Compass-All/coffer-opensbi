@@ -35,8 +35,6 @@ static int sbi_ecall_ebi_handler(
 {
     int ret = 0;
     __unused u64 eid = get_current_eid();
-    show(funcid);
-    show(get_current_mpp());
 
     if (unlikely(!ebi_is_called())) {
         ipi_send_ebi_postboot_init(-1);
@@ -60,6 +58,11 @@ static int sbi_ecall_ebi_handler(
         sbi_debug("SBI_EXT_EBI_EXIT\n");
         ret = ebi_exit_handler(regs);
         break;
+    
+    case SBI_EXT_EBI_EXIT_THREAD:
+        sbi_debug("SBI_EXT_EBI_EXIT_THREAD\n");
+        ret = ebi_exit_thread_handler(regs);
+        break;
 
     case SBI_EXT_EBI_SUSPEND:
         sbi_debug("SBI_EXT_EBI_SUSPEND\n");
@@ -78,10 +81,15 @@ static int sbi_ecall_ebi_handler(
         STOP_TIMER(mem_alloc, eid);
         break;
 
-    // case SBI_EXT_EBI_ADDR_RECORD:
-    //     sbi_debug("SBI_EXT_EBI_ADDR_RECORD\n");
-    //     ret = ebi_addr_record_handler(regs);
-    //     break;
+    case SBI_EXT_EBI_BLOCK_THREAD:
+        sbi_debug("SBI_EXT_EBI_BLOCK_THREAD\n");
+        ret = ebi_block_thread_handler(regs);
+        break;
+
+    case SBI_EXT_EBI_UNBLOCK_THREAD:
+        sbi_debug("SBI_EXT_EBI_UNBLOCK_THREAD\n");
+        ret = ebi_unblock_thread_handler(regs);
+        break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
         sbi_debug("SBI_EXT_EBI_LISTEN_MESSAGE\n");
@@ -144,6 +152,10 @@ static int sbi_ecall_ebi_handler(
 
     case SBI_EXT_EBI_GET_EID:
         regs->a0 = (u64)get_current_eid();
+        break;
+    
+    case SBI_EXT_EBI_GET_TID:
+        regs->a0 = (u64)get_current_tid();
         break;
     
     case SBI_EXT_EBI_GET_HARTID:
