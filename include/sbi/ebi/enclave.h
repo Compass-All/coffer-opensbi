@@ -4,6 +4,7 @@
 #include <sbi/sbi_trap.h>
 #include <sbi/sbi_list.h>
 #include <util/gnu_attribute.h>
+#include <enclave/threads.h>
 
 #if defined __QEMU__
 // #define NUM_ENCLAVE		1025
@@ -14,7 +15,6 @@
 #error "Unknown Platform"
 #endif 
 #define NUM_CORES	4
-#define MAX_THREADS  32 // must be less than or equal to XLEN (bitmap limit)
 
 void init_enclave_desc();
 bool ebi_is_called();
@@ -27,7 +27,7 @@ int ebi_create_handler(struct sbi_trap_regs* regs);
 int ebi_enter_handler(struct sbi_trap_regs* regs);
 int ebi_suspend_handler(struct sbi_trap_regs* regs);
 int ebi_block_thread_handler(struct sbi_trap_regs *regs);
-int ebi_unblock_thread_handler(struct sbi_trap_regs *regs);
+int ebi_unblock_threads_handler(struct sbi_trap_regs *regs);
 int ebi_resume_handler(struct sbi_trap_regs* regs);
 int ebi_exit_handler(struct sbi_trap_regs* regs);
 int ebi_exit_thread_handler(struct sbi_trap_regs* regs);
@@ -51,3 +51,6 @@ u8 get_enclave_status(u64 eid);
 void reset_coffer();
 u64 get_eid_count();
 void wait_for_init_enclaves(void);
+u64 get_blocked_threads(u64 eid);
+u64 get_clear_child_tid(u64 eid, u64 tid);
+void set_clear_child_tid(u64 eid, u64 tid, u64 tidptr);

@@ -60,6 +60,7 @@ static void start_message_channel(
 
 	if (channel->status != MESSAGE_CHANNEL_IDLE) {
 		sbi_error("channel already in use\n");
+        panic("Stall\n");
 		return;
 	}
 
@@ -219,10 +220,9 @@ int ebi_send_message_handler(struct sbi_trap_regs* regs)
 	usize	len			= regs->a2;
 
 	u64 current_eid = get_current_eid();
+    show(current_eid);
 
-    show(get_current_mpp());
 	START_TIMER(message, current_eid);
-    show(get_current_mpp());
 
 	u8 type;
 	if (current_eid == HOST_EID) {

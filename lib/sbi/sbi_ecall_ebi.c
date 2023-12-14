@@ -86,9 +86,9 @@ static int sbi_ecall_ebi_handler(
         ret = ebi_block_thread_handler(regs);
         break;
 
-    case SBI_EXT_EBI_UNBLOCK_THREAD:
-        sbi_debug("SBI_EXT_EBI_UNBLOCK_THREAD\n");
-        ret = ebi_unblock_thread_handler(regs);
+    case SBI_EXT_EBI_UNBLOCK_THREADS:
+        sbi_debug("SBI_EXT_EBI_UNBLOCK_THREADS\n");
+        ret = ebi_unblock_threads_handler(regs);
         break;
 
     case SBI_EXT_EBI_LISTEN_MESSAGE:
@@ -160,6 +160,20 @@ static int sbi_ecall_ebi_handler(
     
     case SBI_EXT_EBI_GET_HARTID:
         regs->a0 = (u64)current_hartid();
+        break;
+
+    case SBI_EXT_EBI_GET_BLOCKED_THREADS:
+        sbi_debug("SBI_EXT_EBI_GET_BLOCKED_THREADS\n");
+        regs->a0 = get_blocked_threads(eid);
+        break;
+    
+    case SBI_EXT_EBI_SET_CLEAR_CHILD_TID:
+        set_clear_child_tid(eid, get_current_tid(), regs->a0);
+        break;
+
+    case SBI_EXT_EBI_GET_CLEAR_CHILD_TID:
+        sbi_debug("SBI_EXT_EBI_GET_CLEAR_CHILD_TID\n");
+        regs->a0 = get_clear_child_tid(eid, get_current_tid());
         break;
     
     case SBI_EXT_EBI_GET_ALIVE_COUNT:
