@@ -5,6 +5,7 @@
 #include <sbi/sbi_list.h>
 #include <util/gnu_attribute.h>
 #include <enclave/threads.h>
+#include "sbi/riscv_locks.h"
 
 #if defined __QEMU__
 // #define NUM_ENCLAVE		1025
@@ -15,6 +16,8 @@
 #error "Unknown Platform"
 #endif 
 #define NUM_CORES	4
+
+extern spinlock_t ebi_lock;
 
 void init_enclave_desc();
 bool ebi_is_called();

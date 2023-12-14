@@ -18,6 +18,8 @@
 #include <sbi/ebi/region.h>
 #include <sbi/ebi/eval.h>
 
+spinlock_t ebi_lock = SPIN_LOCK_INITIALIZER;
+
 static bool ebi_called = false;
 
 bool ebi_is_called()
@@ -33,6 +35,8 @@ static int sbi_ecall_ebi_handler(
     struct sbi_trap_info*   out_trap
 )
 {
+    spin_lock(&ebi_lock);
+
     int ret = 0;
     __unused u64 eid = get_current_eid();
 
@@ -202,6 +206,7 @@ static int sbi_ecall_ebi_handler(
 
     regs->mepc -= 4;
 
+    spin_unlock(&ebi_lock);
     return ret;
 }
 

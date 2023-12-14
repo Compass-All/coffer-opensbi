@@ -119,7 +119,9 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
         u64 eid = get_current_eid();
         // intercept threading-related syscalls
         if (eid != HOST_EID && extension_id == 220) {
+            spin_lock(&ebi_lock);
             ret = sys_clone_tmp_handler(regs);
+            spin_unlock(&ebi_lock);
             goto out;
         }
 

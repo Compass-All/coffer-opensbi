@@ -1,4 +1,5 @@
 #include "enclave/threads.h"
+#include "memory/riscv_barrier.h"
 #include "message/short_message.h"
 #include "sbi/sbi_bitmap.h"
 #include "sbi/sbi_bitops.h"
@@ -267,12 +268,14 @@ void set_clear_child_tid(u64 eid, u64 tid, u64 tidptr)
 {
     spin_lock(&enclave_desc[eid].lock);
     enclave_desc[eid].clear_child_tid[tid] = tidptr;
+    smp_mb();
 	spin_unlock(&enclave_desc[eid].lock);
 }
 
 u64 get_clear_child_tid(u64 eid, u64 tid)
 {
 	spin_lock(&enclave_desc[eid].lock);
+    smp_mb();
     u64 ret = enclave_desc[eid].clear_child_tid[tid];
 	spin_unlock(&enclave_desc[eid].lock);
     return ret;

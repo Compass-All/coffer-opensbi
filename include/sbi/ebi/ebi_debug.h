@@ -14,13 +14,18 @@
 
 #define EBI_EVAL
 
+#define LOG_LEVEL_DEBUG
+#define LOG_LEVEL_INFO
+
 #define LOG_PREFIX "[Core %u][E%luT%lu][%s] "
 
 #ifdef EBI_DEBUG
+#ifdef LOG_LEVEL_DEBUG
 #define sbi_debug(fmt, ...) sbi_printf(KWHT LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(),  __func__, ##__VA_ARGS__)
 #endif
-#ifdef EBI_DEBUG
+#ifdef LOG_LEVEL_INFO
 #define sbi_info(fmt, ...) sbi_printf(KBLU LOG_PREFIX fmt RESET, current_hartid(), get_current_eid(), get_current_tid(), __func__, ##__VA_ARGS__)
+#endif
 #endif
 
 #ifndef sbi_debug
