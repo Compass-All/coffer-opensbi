@@ -345,13 +345,12 @@ static void set_enclave_status(u64 eid, u8 status)
 static u64 __new_alive_thread(u64 eid)
 {
 	u64 *alive_threads = &enclave_desc[eid].alive_threads;
-	if (~(*alive_threads) == 0UL) {
+	u64 new_tid = enclave_desc[eid].thread_count++;
+	*alive_threads |= (1UL << new_tid);
+	if (new_tid >= MAX_THREADS) {
 		panic("Too many threads!\n");
 	}
-	u64 new_tid = ffz(*alive_threads);
-	*alive_threads |= (1UL << new_tid);
 	sbi_debug("New thread of enclave %lu: thread %lu\n", eid, new_tid);
-	enclave_desc[eid].thread_count++;
 	return new_tid;
 }
 
@@ -371,7 +370,6 @@ static void kill_thread(u64 eid, u64 tid)
     enclave_desc[eid].online_threads &= ~(1UL << tid);
     enclave_desc[eid].blocked_threads &= ~(1UL << tid);
     enclave_desc[eid].thread_init &= ~(1UL << tid);
-    enclave_desc[eid].thread_count--;
     sbi_memset(&enclave_desc[eid].clear_child_tid, 0,
         sizeof(enclave_desc[eid].clear_child_tid));
 	spin_unlock(&enclave_desc[eid].lock);
