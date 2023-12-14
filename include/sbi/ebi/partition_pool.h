@@ -6,7 +6,7 @@
 #include <util/gnu_attribute.h>
 
 #if defined __QEMU__
-#define POOL_SIZE   0x4000000UL
+#define POOL_SIZE   0x40000000UL
 #elif defined __UNMATCHED__
 #define POOL_SIZE   0x200000000UL
 #else

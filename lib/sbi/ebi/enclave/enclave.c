@@ -45,6 +45,8 @@ typedef struct {
 	u64 blocked_threads; 	// bitmap of blocked threads
 	u64 thread_count;
 	u64 thread_init;        // bitmap indicating whether a thread has been initialized
+	u64 p_tid[MAX_THREADS];  // parent thread id 
+	
 
     u64 clear_child_tid[NUM_THREADS]; // used by s mode
 
@@ -135,7 +137,7 @@ void init_enclave_desc()
 			.online_threads = 0UL,
             .blocked_threads = 0UL,
 			.thread_count = 0UL,
-            .thread_init = 0UL,
+            .thread_init = 0UL,	
 			.hartid = HARTID_OFFLINE
 		};
         for (u64 j = 0; j < NUM_THREADS; j++) {
@@ -350,6 +352,7 @@ static inline void __set_enclave_status(u64 eid, u8 status)
     enclave_desc[eid].status = status;
 }
 
+
 static u64 __new_alive_thread(u64 eid)
 {
 	u64 *alive_threads = &enclave_desc[eid].alive_threads;
@@ -363,7 +366,7 @@ static u64 __new_alive_thread(u64 eid)
 }
 
 // return: tid of new thread
-static u64 new_alive_thread(u64 eid)
+static u64 new_alive_thread(u64 eid, u64 p_tid)
 {
 	spin_lock_enclave(eid);
 	u64 ret = __new_alive_thread(eid);
@@ -817,10 +820,23 @@ static void __enclave_switch(
 	sbi_info("From enclave %lu thread %lu to enclave %lu thread %lu\n", last_eid, last_tid, next_eid, next_tid);
 
 	u32 hart_id = current_hartid();
-
+	enclave_context_t *context = get_context_by_eid_tid(last_eid, last_tid);
+	show(last_eid);
+	show(last_tid);
+	show(context->mepc);
+	show(context->sepc);
+	show(context->regs[CTX_INDEX_a0]);
+	
+	context = get_context_by_eid_tid(next_eid, next_tid);
+	show(next_eid);
+	show(next_tid);
+	show(context->mepc);
+	show(context->sepc);
+	show(context->regs[CTX_INDEX_a0]);
+	
 	save_context(last_eid, last_tid, regs);
 	restore_context(next_eid, next_tid, regs);
-
+	
 	STOP_TIMER(execution, last_eid);
 	START_TIMER(execution, next_eid);
 
@@ -1122,13 +1138,19 @@ int sys_clone_tmp_handler(struct sbi_trap_regs* regs)
 		flags, 0x7d0f00UL);
         panic("Stall\n");
     }
-
+	
 	show(flags);
 	show(c_stack_va);
 	show(parent_tid_ptr);
 	show(child_tid_ptr);
 	show(c_tls);
     show(regs->tp);
+	show(_tls);
+
+	if (flags == 0x11UL) {
+		sbi_printf("sys_vfork_tmp_handler() is called\n");
+		return sys_vfork_tmp_handler(regs);
+	}
 
 	__unused u64 mpp = get_current_mpp();
 	show(mpp);

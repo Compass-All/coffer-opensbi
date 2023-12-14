@@ -144,10 +144,12 @@ int sbi_ecall_handler(struct sbi_trap_regs* regs)
 
 out:
     if (ret == SBI_ETRAP) {
+        sbi_printf("ret == SBI_ETRAP\n");
         trap.epc = regs->mepc;
         sbi_trap_redirect(regs, &trap);
     } else {
         if (ret < SBI_LAST_ERR) {
+            sbi_printf("ret < SBI_LAST_ERR\n");
             sbi_error("Invalid error %d for ext=0x%lx func=0x%lx\n",
                 ret, extension_id, func_id);
             ret = SBI_ERR_FAILED;
