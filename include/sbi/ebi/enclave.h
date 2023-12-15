@@ -17,8 +17,6 @@
 #endif 
 #define NUM_CORES	4
 
-extern spinlock_t ebi_lock;
-
 void init_enclave_desc();
 bool ebi_is_called();
 
