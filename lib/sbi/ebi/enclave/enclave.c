@@ -46,7 +46,7 @@ typedef struct {
 	u64 thread_count;
 	u64 thread_init;        // bitmap indicating whether a thread has been initialized
 
-    u64 clear_child_tid[MAX_THREADS]; // used by s mode
+    u64 clear_child_tid[NUM_THREADS]; // used by s mode
 
 #define HARTID_OFFLINE	-1
 	int	hartid;
@@ -93,7 +93,7 @@ typedef struct {
 
 static enclave_desc_t		enclave_desc[NUM_ENCLAVE + 1];	// enclave descriptor
 static enclave_desc_t		host_desc[NUM_CORES + 1];		// enclave descriptor for host
-static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1][MAX_THREADS];	// enclave context. 0th not used
+static enclave_context_t	enclave_ctx[NUM_ENCLAVE + 1][NUM_THREADS];	// enclave context. 0th not used
 static enclave_context_t	host_ctx[NUM_CORES];			// host context. one for each core
 static u64					hartid_to_eid[NUM_CORES];		// a table of eid
 static u64					hartid_to_tid[NUM_CORES];		// a table of tid
@@ -138,7 +138,7 @@ void init_enclave_desc()
             .thread_init = 0UL,
 			.hartid = HARTID_OFFLINE
 		};
-        for (u64 j = 0; j < MAX_THREADS; j++) {
+        for (u64 j = 0; j < NUM_THREADS; j++) {
             enclave_desc[i].clear_child_tid[j] = 0;
         }
 		SPIN_LOCK_INIT(&enclave_desc[i].lock);
@@ -355,7 +355,7 @@ static u64 __new_alive_thread(u64 eid)
 	u64 *alive_threads = &enclave_desc[eid].alive_threads;
 	u64 new_tid = enclave_desc[eid].thread_count++;
 	*alive_threads |= (1UL << new_tid);
-	if (new_tid >= MAX_THREADS) {
+	if (new_tid >= NUM_THREADS) {
 		panic("Too many threads!\n");
 	}
 	sbi_debug("New thread of enclave %lu: thread %lu\n", eid, new_tid);

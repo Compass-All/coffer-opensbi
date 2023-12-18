@@ -7,14 +7,6 @@
 #include <enclave/threads.h>
 #include "sbi/riscv_locks.h"
 
-#if defined __QEMU__
-// #define NUM_ENCLAVE		1025
-#define NUM_ENCLAVE     33
-#elif defined __UNMATCHED__
-#define NUM_ENCLAVE		2049
-#else
-#error "Unknown Platform"
-#endif 
 #define NUM_CORES	4
 
 void init_enclave_desc();
