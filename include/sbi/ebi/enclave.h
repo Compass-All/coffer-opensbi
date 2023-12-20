@@ -8,7 +8,7 @@
 #include "sbi/riscv_locks.h"
 
 #define NUM_CORES	4
-#define MAX_THREADS  6 // must be less than or equal to XLEN (bitmap limit)
+// #define MAX_THREADS  6 // must be less than or equal to XLEN (bitmap limit)
 
 void init_enclave_desc();
 bool ebi_is_called();
@@ -29,7 +29,7 @@ int ebi_exit_thread_handler(struct sbi_trap_regs* regs);
 int ebi_sm_halt(struct sbi_trap_regs* regs);
 int ebi_sm_resume(struct sbi_trap_regs* regs);
 
-int sys_clone_tmp_handler(struct sbi_trap_regs* regs);
+int sys_clone_handler(struct sbi_trap_regs* regs);
 
 __unused void DUMP_enclave_context(u64 eid, u64 tid);
 
