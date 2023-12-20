@@ -51,7 +51,6 @@ libsbi-objs-y += ebi/memory/memngr.o
 libsbi-objs-y += ebi/memory/region.o
 libsbi-objs-y += ebi/message/message_channel.o
 libsbi-objs-y += ebi/debug/debug.o
-libsbi-objs-y += ebi/pmp/pmp.o
 libsbi-objs-y += ebi/pmp/lpmp.o
 libsbi-objs-y += ebi/eval/eval.o
 libsbi-objs-y += ebi/ipi.o
