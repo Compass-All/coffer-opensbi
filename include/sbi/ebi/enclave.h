@@ -8,8 +8,6 @@
 #include "sbi/riscv_locks.h"
 
 #define NUM_CORES	4
-// #define MAX_THREADS  6 // must be less than or equal to XLEN (bitmap limit)
-
 void init_enclave_desc();
 bool ebi_is_called();
 

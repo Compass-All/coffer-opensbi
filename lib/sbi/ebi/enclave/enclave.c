@@ -46,7 +46,7 @@ typedef struct {
 	u64 thread_count;
 	u64 thread_is_cloned;  // bitmap indicating whether threads are right after clone
 							 // (both parent and child)
-	u64 p_tid[MAX_THREADS];  // parent thread id 
+	u64 p_tid[NUM_THREADS];  // parent thread id 
 	u64 num_fork;
 
     u64 clear_child_tid[NUM_THREADS]; // used by s mode
@@ -362,7 +362,7 @@ static u64 __new_alive_thread(u64 eid, u64 p_tid)
 	u64 new_tid = enclave_desc[eid].thread_count++;
 	*alive_threads |= (1UL << new_tid);
 	enclave_desc[eid].p_tid[new_tid] = p_tid;
-	if (new_tid >= MAX_THREADS) {
+	if (new_tid >= NUM_THREADS) {
 		panic("Too many threads!\n");
 	}
 	sbi_debug("New thread of enclave %lu: thread %lu\n", eid, new_tid);
@@ -1239,8 +1239,8 @@ int sys_clone_handler(struct sbi_trap_regs* regs)
 	show(_tls);
 
 	if (flags == 0x11UL) {
-		sbi_printf("sys_vfork_tmp_handler() is called\n");
-		return sys_vfork_tmp_handler(regs);
+		sbi_printf("sys_vfork_handler() is called\n");
+		return __sys_vfork_handler(regs);
 	}
 
 	__unused u64 mpp = get_current_mpp();
