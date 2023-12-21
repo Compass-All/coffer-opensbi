@@ -1236,7 +1236,6 @@ int sys_clone_handler(struct sbi_trap_regs* regs)
 	show(child_tid_ptr);
 	show(c_tls);
     show(regs->tp);
-	show(_tls);
 
 	if (flags == 0x11UL) {
 		sbi_printf("sys_vfork_handler() is called\n");
