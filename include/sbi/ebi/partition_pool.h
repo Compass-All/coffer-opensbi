@@ -6,9 +6,9 @@
 #include <util/gnu_attribute.h>
 
 #if defined __QEMU__
-#define POOL_SIZE   0x200000000UL
+#define POOL_SIZE   0x1F0000000UL
 #elif defined __UNMATCHED__
-#define POOL_SIZE   0x200000000UL
+#define POOL_SIZE   0x1F0000000UL
 #else
 #error "Unknown Platform"
 #endif
