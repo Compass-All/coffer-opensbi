@@ -60,7 +60,7 @@ static bool is_power_of_two(u64 num)
 	return (num & (num - 1)) == 0;
 }
 
-static int napot_power(paddr_t pa, usize size)
+__unused static int napot_power(paddr_t pa, usize size)
 {
 	if (is_power_of_two(size) && (pa % size == 0))
 		return __ffs(size);
@@ -136,8 +136,6 @@ void activate_lpmp(u64 eid)
 
 	smp_mb();
 
-	ADD_COUNTER(lpmp, eid);
-
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
     region_t *cur;
 	int index = NUM_PMP - 1;
@@ -146,7 +144,13 @@ void activate_lpmp(u64 eid)
 	index--;
 
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		if (index < 0)
+		if (index < 0)  // --> 7 PMPs
+		// if (index < 1)
+		// if (index < 2)
+		// if (index < 3)
+		// if (index < 4)  //--> 3 PMP
+		// if (index < 5)  //--> 2 PMP
+		// if (index < 6)  //--> 1 PMP
 			break;
 
 		paddr_t pa = cur->pa;
@@ -175,7 +179,6 @@ void activate_lpmp(u64 eid)
 	// debug
 	// __pmp_dump();
 
-	flush_tlb(); // important!
 	smp_mb();
 
 	unlock_region();

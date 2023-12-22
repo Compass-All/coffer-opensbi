@@ -1,3 +1,4 @@
+#include "sbi/sbi_types.h"
 #include <enclave/eid.h>
 #include <memory/memory.h>
 #include <sbi/ebi/ebi_debug.h>
@@ -270,6 +271,10 @@ void io_schedule(struct sbi_trap_regs* regs)
 int match_device_for_enclave(u64 eid, paddr_t pa)
 {
     int rc = 0;
+
+    if (likely(pa >= PHYS_MEM_START && pa < PHYS_MEM_END))
+        return rc;
+
     device_t* device;
     sbi_debug("Checkpoint pa=0x%lx\n", pa);
     device = find_matching_device(pa);
@@ -282,6 +287,5 @@ int match_device_for_enclave(u64 eid, paddr_t pa)
         rc = 1;
     }
     show(rc);
-    flush_tlb();
     return rc;
 }

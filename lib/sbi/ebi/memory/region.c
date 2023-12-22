@@ -12,8 +12,6 @@
 #include <sbi/ebi/pmp.h>
 
 #define NUM_MAX_REGION	(NUM_PARTITIONS + 2 * NUM_ENCLAVE)
-#define PHYS_MEM_START	0x80000000UL
-#define PHYS_MEM_END	-1UL
 
 static region_t regions[NUM_MAX_REGION];
 static enclave_region_t enclave_regions[NUM_ENCLAVE + 1];
@@ -107,7 +105,8 @@ static void __enclave_add_new_region(u64 eid, paddr_t pa, usize size)
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
 	reg->pa = pa;
 	reg->size = size;
-	sbi_list_add(&reg->entry, &enc_reg->reg_list);
+	sbi_list_add_tail(&reg->entry, &enc_reg->reg_list);
+	// sbi_list_add(&reg->entry, &enc_reg->reg_list);
 	enc_reg->count++;
 }
 
@@ -221,10 +220,10 @@ int enclave_hit_region(u64 eid, paddr_t pa)
 	lock_region();
 	sbi_debug("Got here 2\n");
 	ret = __enclave_hit_region(eid, pa);
-	if (ret) {
-		unlock_region();
-		return ret;
-	}
+	// if (ret) {
+	// 	unlock_region();
+	// 	return ret;
+	// }
 	// if (eid != HOST_EID)
 	// 	try_region_migration(eid);
 	unlock_region();

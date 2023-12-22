@@ -206,12 +206,21 @@ int sbi_trap_redirect(struct sbi_trap_regs* regs,
 
 int pmp_fault_handler(u64 eid, u64 mtval)
 {
+	ADD_COUNTER(lpmp, eid);
     START_TIMER(lpmp, eid);
+
+    if (!mtval) {
+        LOG(csr_read(CSR_MEPC));
+        panic("Null pointer!\n");
+    }
 
     void *pt_root = get_pt_root();
     paddr_t pa = pt_root ? get_pa(pt_root, mtval) : mtval;
 
-    int ret = -1; 
+    sbi_DEBUG("vaddr (mtval) = 0x%lx, paddr = 0x%lx, count = %lu\n",
+        mtval, pa, GET_COUNTER_VALUE(lpmp, eid));
+
+    int ret = -1;
     if (unlikely(!ebi_is_called())) {
         sbi_error("Access fault before Coffer initialized\n");
         LOG(pa);
@@ -219,11 +228,21 @@ int pmp_fault_handler(u64 eid, u64 mtval)
         return ret;
     }
 
-    // sbi_printf("Enclave %lu hit pa 0x%lx\n", eid, pa);
-    
     match_device_for_enclave(eid, pa);
     ret = enclave_hit_region(eid, pa);
     activate_lpmp(eid);
+
+    // option 1: enable TLB cached PMP
+    asm volatile(
+		"sfence.vma	%0, zero	\n\t"
+		:
+		: "r"(mtval)
+	);
+    //------
+    // option 2: disable TLB cached PMP
+	// flush_tlb(); // important!
+    //------
+
     if (ret) {
         pmp_dump();
         LOG(eid);
