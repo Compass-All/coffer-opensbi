@@ -612,7 +612,7 @@ paddr_t alloc_partitions_for_enclave(
         ret_idx = expand_region(eid, cur, number_of_partitions);
         if (ret_idx != -1) {
             update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
-            __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT);
+            __enclave_add_region(eid, IDX_TO_PA(ret_idx), number_of_partitions << PARTITION_SHIFT, cur->is_inst);
             goto alloc_return;
         }
     }
