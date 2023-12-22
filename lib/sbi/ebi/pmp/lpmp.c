@@ -1,3 +1,4 @@
+#include "sbi/sbi_types.h"
 #include <enclave/eid.h>
 #include <memory/memory.h>
 #include <util/console.h>
@@ -126,60 +127,116 @@ __unused void pmp_dump(void)
 	unlock_region();
 }
 
+// return: number of consumed PMP index (1 or 2), 0 if out of index
+static int set_pmp(int index, paddr_t pa, usize size)
+{
+    int ret = 0;
+
+    // ----- early return for testing -----
+    if (index < 0)   // --> 7 PMP
+	// if (index < 1)   //--> 6 PMP
+	// if (index < 2)   //--> 5 PMP
+	// if (index < 3)   //--> 4 PMP
+	// if (index < 4)   //--> 3 PMP
+	// if (index < 5)   //--> 2 PMP
+	// if (index < 6)   //--> 1 PMP
+		return ret;
+    // ------------------------------------
+
+    int pow = napot_power(pa, size);
+    if (pow != -1) {    // NAPOT
+        if (index < 0)
+            return ret;
+        u64 napot_addr = pa | ((1UL << (pow - 1)) - 1);
+        PMP_SET_IDX(index, napot_addr, PMP_ENABLE, NAPOT);
+        ret = 1;
+    } else {            // TOR
+        if (index < 2)
+            return ret;
+		PMP_SET_IDX(index - 1, pa, PMP_ENABLE, OFF);
+		PMP_SET_IDX(index, pa + size, PMP_ENABLE, TOR);
+        ret = 2;
+    }
+
+    return ret;
+}
+
+static void __activate_host_pmp(enclave_region_t *host_reg, int pmp_count)
+{
+    int index = pmp_count - 1;
+	PMP_SET_IDX(index, -1UL, PMP_DISABLE, NAPOT);
+	index--;
+
+    region_t *cur;
+    sbi_list_for_each_entry(cur, &host_reg->reg_list, entry) {
+		paddr_t pa = cur->pa;
+		usize size = cur->size;
+
+		int consumed = set_pmp(index, pa, size);
+        if (!consumed)
+            break;
+        index -= consumed;
+	}
+
+    return;
+}
+
+static void __activate_enclave_pmp(enclave_region_t *enc_reg, int pmp_count)
+{
+    int index = pmp_count - 1;
+	PMP_SET_IDX(index, -1UL, PMP_DISABLE, NAPOT);
+	index--;
+
+#define NUM_INST_REG 1
+    usize inst_reg_count = 0;
+    region_t *cur;
+    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        if (!cur->is_inst)
+            continue;
+		paddr_t pa = cur->pa;
+		usize size = cur->size;
+        int consumed = set_pmp(index, pa, size);
+        if (!consumed)
+            break;
+        index -= consumed;
+        inst_reg_count++;
+	}
+
+    if (inst_reg_count < NUM_INST_REG) {
+        LOG(inst_reg_count); LOG(NUM_INST_REG);
+        panic("No enough instruction region to fill i-vPMP\n");
+    }
+
+    sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
+        if (cur->is_inst)
+            continue;
+		paddr_t pa = cur->pa;
+		usize size = cur->size;
+        int consumed = set_pmp(index, pa, size);
+        if (!consumed)
+            break;
+        index -= consumed;
+	}
+
+    return;
+}
+
 void activate_lpmp(u64 eid)
 {
 	lock_region();
 
-	smp_mb();
-
 	pmp_clear();
 
-	smp_mb();
-
+    smp_mb();
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
-    region_t *cur;
-	int index = NUM_PMP - 1;
-
-	PMP_SET_IDX(index, -1UL, PMP_DISABLE, NAPOT);
-	index--;
-
-	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		if (index < 0)  // --> 7 PMPs
-		// if (index < 1)
-		// if (index < 2)
-		// if (index < 3)
-		// if (index < 4)  //--> 3 PMP
-		// if (index < 5)  //--> 2 PMP
-		// if (index < 6)  //--> 1 PMP
-			break;
-
-		paddr_t pa = cur->pa;
-		usize size = cur->size;
-
-		int pow;
-		if ((pow = napot_power(pa, size)) != -1) {
-			// use NAPOT
-			// TODO: check this !! bugs remain
-			u64 napot_addr = pa | ((1UL << (pow - 1)) - 1);
-			show(napot_addr);
-
-			PMP_SET_IDX(index, napot_addr, PMP_ENABLE, NAPOT);
-			index -= 1;
-		} else {
-			if (index < 2)
-				break;
-
-			// use TOR
-			PMP_SET_IDX(index - 1, pa, PMP_ENABLE, OFF);
-			PMP_SET_IDX(index, pa + size, PMP_ENABLE, TOR);
-			index -= 2;
-		}
-	}
+    if (eid == HOST_EID) {
+        __activate_host_pmp(enc_reg, NUM_PMP);
+    } else {
+        __activate_enclave_pmp(enc_reg, NUM_PMP);
+    }
 
 	// debug
 	// __pmp_dump();
-
-	smp_mb();
 
 	unlock_region();
 }

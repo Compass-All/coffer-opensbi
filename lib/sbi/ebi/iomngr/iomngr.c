@@ -59,7 +59,7 @@ static void hold_device(u64 eid, device_t* d)
     atomic_sub_return(&d->num_waiting, 1);
     d->holder = eid;
     enc_holding_device[eid] = d;
-    enclave_add_region(eid, d->pa_start, d->size);
+    enclave_add_region(eid, d->pa_start, d->size, 0);
 }
 
 static void release_device(u64 eid)

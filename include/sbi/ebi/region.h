@@ -13,6 +13,7 @@ typedef struct {
 	paddr_t pa;
 	usize	size;
 
+    int     is_inst;    // whether the region contains instruction
 	usize	count;
 
 	struct sbi_dlist entry;
@@ -28,8 +29,8 @@ region_info_t get_smallest_region(u64 eid);
 void lock_region();
 void unlock_region();
 
-void enclave_add_region(u64 eid, paddr_t pa, usize size);
-void __enclave_add_region(u64 eid, paddr_t pa, usize size);
+void enclave_add_region(u64 eid, paddr_t pa, usize size, int is_inst);
+void __enclave_add_region(u64 eid, paddr_t pa, usize size, int is_inst);
 void __enclave_remove_region(u64 eid, paddr_t pa);
 int enclave_hit_region(u64 eid, paddr_t pa);
 void enclave_free_regions(u64 eid);

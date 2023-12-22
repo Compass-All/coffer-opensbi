@@ -99,12 +99,14 @@ static inline void set_region(region_t *reg, paddr_t pa, usize size)
 }
 
 // TODO: implement this
-static void __enclave_add_new_region(u64 eid, paddr_t pa, usize size)
+static void __enclave_add_new_region(u64 eid, paddr_t pa, usize size,
+    int is_inst)
 {
 	region_t *reg = alloc_new_region();
 	enclave_region_t *enc_reg = get_enclave_regions(eid);
 	reg->pa = pa;
 	reg->size = size;
+    reg->is_inst = is_inst;
 	sbi_list_add_tail(&reg->entry, &enc_reg->reg_list);
 	// sbi_list_add(&reg->entry, &enc_reg->reg_list);
 	enc_reg->count++;
@@ -185,17 +187,17 @@ void enclave_free_regions(u64 eid)
 	unlock_region();
 }
 
-void __enclave_add_region(u64 eid, paddr_t pa, usize size)
+void __enclave_add_region(u64 eid, paddr_t pa, usize size, int is_inst)
 {
 	int ret = __enclave_expand_region(eid, pa, size);
 	if (ret)
-		__enclave_add_new_region(eid, pa, size);
+		__enclave_add_new_region(eid, pa, size, is_inst);
 }
 
-void enclave_add_region(u64 eid, paddr_t pa, usize size)
+void enclave_add_region(u64 eid, paddr_t pa, usize size, int is_inst)
 {
 	lock_region();
-	__enclave_add_region(eid, pa, size);
+	__enclave_add_region(eid, pa, size, is_inst);
 	unlock_region();
 }
 
@@ -241,10 +243,10 @@ void region_init()
 	usize size_left = get_pool_base() - PHYS_MEM_START;
 	usize size_right = PHYS_MEM_END - get_pool_base() - POOL_SIZE;
 
-	enclave_add_region(HOST_EID, 0UL, PHYS_MEM_START); // for testing purpose, disable IO protection
+	enclave_add_region(HOST_EID, 0UL, PHYS_MEM_START, 0); // for testing purpose, disable IO protection
 
-	enclave_add_region(HOST_EID, PHYS_MEM_START, size_left);
-	enclave_add_region(HOST_EID, get_pool_base() + POOL_SIZE, size_right);
+	enclave_add_region(HOST_EID, PHYS_MEM_START, size_left, 0);
+	enclave_add_region(HOST_EID, get_pool_base() + POOL_SIZE, size_right, 0);
 }
 
 void region_reset()
@@ -268,10 +270,12 @@ __unused void __dump_region_list(u64 eid)
 		return;
 	}
 	sbi_list_for_each_entry(cur, &enc_reg->reg_list, entry) {
-		sbi_printf("\tRegion %d: pa = 0x%lx(%lu), size = 0x%lx(%lu)\n",
+		sbi_printf("\tRegion %d: "
+            "pa = 0x%lx(%lu), size = 0x%lx(%lu), is_inst: %d\n",
 			i,
 			cur->pa, PA_TO_IDX(cur->pa),
-			cur->size, cur->size >> PARTITION_SHIFT);
+			cur->size, cur->size >> PARTITION_SHIFT,
+            cur->is_inst);
 
 		i++;
 		size += cur->size;

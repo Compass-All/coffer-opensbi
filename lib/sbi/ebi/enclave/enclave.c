@@ -903,7 +903,7 @@ static boot_info_t create_enclave()
 	ASSERT(tid == 0UL, "new tid expected to be 0");
 
 	// should this function be protected by lock?
-	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL);
+	enclave_pa_start = alloc_partitions_for_enclave(eid, 1, NULL, 1);
 
 	smode_payload_size = load_smode_payload(enclave_pa_start);
 
@@ -939,7 +939,7 @@ static load_info_t enter_enclave(
 	show(number_of_partitions);
 
 	umode_payload_pa_start =
-		alloc_partitions_for_enclave(eid, number_of_partitions, NULL);
+		alloc_partitions_for_enclave(eid, number_of_partitions, NULL, 1);
 	show(umode_payload_pa_start);
 
 	copy_from_user(
@@ -1325,7 +1325,7 @@ int ebi_resume_handler(struct sbi_trap_regs* regs)
 	u64 current_eid = get_current_eid();
 
 	if (current_eid != HOST_EID)
-		panic("Error: enclave cannot only be resumed from host!\n");
+		panic("Error: enclave can only be resumed from host!\n");
 
     u64 alive_threads = __get_alive_threads(eid);
     u64 online_threads = __get_online_threads(eid);
@@ -1403,6 +1403,9 @@ int ebi_exit_handler(struct sbi_trap_regs* regs)
 	u64 current_tid = get_current_tid();
 	
 	spin_lock_enclave(current_eid);
+
+    // dump_partition_ownership();
+    // dump_region_list(current_eid);
 
 	sbi_debug("ebi_exit_handler(enclave) start\n");	
 	sbi_debug("eid = %lu, eid = %lu\n", current_eid, current_tid);

@@ -19,7 +19,8 @@ int ebi_mem_alloc_handler(struct sbi_trap_regs *regs)
 	regs->a1 = alloc_partitions_for_enclave(
 		current_eid,
 		number_of_partitions,
-		&regs->a0
+		&regs->a0,
+        0
 	);
 	activate_lpmp(current_eid);
 

@@ -578,7 +578,8 @@ void wait_for_compaction(void)
 paddr_t alloc_partitions_for_enclave(
     u64 eid,
     usize number_of_partitions,
-    usize *suggestion
+    usize *suggestion,
+    int is_inst
 )
 {
     usize ret_idx;
@@ -625,7 +626,7 @@ paddr_t alloc_partitions_for_enclave(
     if (ret_idx != -1) {
         update_partition_ownership(ret_idx, ret_idx + number_of_partitions, eid);
         __enclave_add_region(eid, IDX_TO_PA(ret_idx),
-            number_of_partitions << PARTITION_SHIFT);
+            number_of_partitions << PARTITION_SHIFT, is_inst);
         goto alloc_return;
     } else {
         goto fail_return;
@@ -665,6 +666,7 @@ void clear_entire_pool()
     stop_other_harts();
     sbi_warn("Cleaning: base = 0x%lx, size = 0x%lx\n", base, POOL_SIZE);
     sbi_memset((void *)base, 0, POOL_SIZE);
+    smp_mb();
     resume_other_harts();
 }
 
