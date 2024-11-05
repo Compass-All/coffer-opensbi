@@ -251,11 +251,12 @@ int pmp_fault_handler(u64 eid, u64 mtval)
         sbi_error("Error: enclave should not access this pa\n");
     }
     if (eid == HOST_EID) {
+        pmp_dump();
         LOG(mtval);
         LOG(pt_root);
         LOG(pa);
-        // sbi_error("Error: host should not access this pa\n");
-        panic("Error: host should not access this pa\n");
+        sbi_error("Error: host should not access this pa\n");
+        // panic("Error: host should not access this pa\n");
     }
 
     STOP_TIMER(lpmp, eid);
