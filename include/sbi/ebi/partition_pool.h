@@ -10,7 +10,7 @@
 #define POOL_SIZE   0x080000000UL
 #elif defined __UNMATCHED__
 // #define POOL_SIZE   0x200000000UL
-#define POOL_SIZE   0x080000000UL
+#define POOL_SIZE   0x100000000UL
 #elif defined __VISIONFIVE2__
 // #define POOL_SIZE   0x100000000UL
 #define POOL_SIZE   0x080000000UL
